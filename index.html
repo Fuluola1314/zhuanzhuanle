@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fffaf0">
 <title>转转乐 · 幸运转盘</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='24' r='21' fill='%23bfabff' stroke='%2324221f' stroke-width='4'/%3E%3Ccircle cx='24' cy='24' r='14' fill='%23ffdf6b'/%3E%3Cpath d='M19 20v2m10-2v2m-11 6q6 7 12 0' stroke='%2324221f' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
 <style>
 :root{--ink:#24221f;--paper:#fffaf0;--yellow:#ffdf6b;--lilac:#bfabff;--line:2.5px solid var(--ink);--lift:3px 5px 0 var(--ink);font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;color:var(--ink);background:var(--paper)}
 *{box-sizing:border-box}
@@ -124,6 +125,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 .shareUrl input{min-width:0;font-size:14px;padding:8px}
 .shareUrl button{flex:none;font-size:14px;padding:0 14px}
 .shareStatus{font-size:14px;text-align:center;line-height:1.7;color:#564a43}
+.timed{display:block;margin:16px auto 0;color:#593da0;font-size:15px;text-decoration:underline;text-underline-offset:4px}
 .liveBadge{display:flex;align-items:center;gap:9px;padding:8px 16px;border:2px solid;border-radius:24px;font-size:15px;font-weight:bold;background:#ffdf88}
 .liveBadge:before{content:"";width:9px;height:9px;border-radius:100%;background:var(--ink)}
 .liveBadge.online:before{background:#147149}
@@ -442,6 +444,8 @@ function busy(value) {
 }
 function route(){
   cancelAnimationFrame(frame);
+  clearInterval(countdown);
+  scheduled=null;
   modal.close();
   const next=data.wheels.find(w=>'#'+w.id===location.hash);
   if(next!==current)stopSharing();
@@ -460,13 +464,13 @@ function go(id=''){
   }else if(id && location.hash!=='#'+id)location.hash=id;
   else route();
 }
-function spin(){
-  if(!current || $('spin').disabled || watching)return;
+function spin(plan=null){
+  if(!current || ($('spin').disabled && !plan) || watching)return;
   modal.close();
   busy(true);
-  const selected=Math.floor(Math.random()*current.items.length);
-  const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?200:3650;
-  round={from:angle, selected, duration, start:performance.now()};
+  const selected=plan?.selected??Math.floor(Math.random()*current.items.length);
+  const duration=(!plan && matchMedia('(prefers-reduced-motion: reduce)').matches)?200:3650;
+  round={from:angle, selected, duration, start:performance.now()-(plan?Math.max(0,Date.now()-plan.at):0)};
   publish();
   animate(round,current.items.length,true,end=>{
     angle=end;
@@ -555,9 +559,16 @@ function confirmAction(title,message,accept){
   $('yes').onclick=accept;
 }
 // 观众只接收当前画面。主持人的写入凭据、历史及其他转盘从不进入快照。
-const watching=/^#watch-([\w-]{43})\.([\w-]{87})$/.exec(location.hash);
+const timedLink=location.hash.startsWith('#round-');
+const watching=timedLink || /^#watch-([\w-]{43})\.([\w-]{87})$/.exec(location.hash);
 let sharing=null, revision=0;
-const relay='wss://broker.emqx.io:8084/mqtt';
+let countdown,scheduled=null;
+const timedButton=location.protocol==='https:'||location.protocol==='http:'?
+  '<button class="timed" data-action="timed">连不上？改用单轮定时分享</button>':'';
+const relays=[
+  ['wss://demo.tbmq.io/mqtt',{username:'demo'}],
+  ['wss://broker.emqx.io:8084/mqtt',{}]
+];
 const curve={name:'ECDSA',namedCurve:'P-256'};
 const signature={name:'ECDSA',hash:'SHA-256'};
 function encode(bytes){
@@ -569,11 +580,46 @@ function decode(text){
 async function topicFor(pub){
   return 'zzl/v1/'+encode(await crypto.subtle.digest('SHA-256',pub));
 }
-function connect(){
-  const client=mqtt.connect(relay,{clean:true,reconnectPeriod:2400,connectTimeout:9000,
-    queueQoSZero:false,keepalive:30,clientId:'zz'+encode(crypto.getRandomValues(new Uint8Array(14)))});
-  client.on('error',()=>{});
-  return client;
+// Both ends use the same set of relays. Only count a path after subscription succeeds.
+// The host sends the same signed, encrypted packet to each path. Viewers discard duplicates.
+function connect(subscription,onReady,onOffline,onMessage){
+  const active=new Set(), clients=[];
+  let closed=false;
+  for(const [url,options] of relays){
+    try{
+      const client=mqtt.connect(url,{...options,clean:true,reconnectPeriod:6000,connectTimeout:13500,
+        queueQoSZero:false,resubscribe:false,keepalive:30,clientId:'zz'+encode(crypto.getRandomValues(new Uint8Array(14)))});
+      clients.push(client);
+      client.on('error',()=>{});
+      client.on('connect',()=>{
+        if(closed)return;
+        client.subscribe(subscription,(error,grants)=>{
+          if(closed || !client.connected || error || !(grants?.[0]?.qos<=2))return;
+          active.add(client);
+          onReady(client);
+        });
+      });
+      client.on('message',onMessage);
+      client.on('close',()=>{
+        if(active.delete(client) && !closed && !active.size)onOffline();
+      });
+    }catch{}
+  }
+  return {
+    get connected(){return active.size>0},
+    publish(topic,data){for(const client of active)client.publish(topic,data)},
+    end(topic,message){
+      if(closed)return;
+      closed=true;
+      for(const client of clients){
+        if(message && active.has(client) && client.connected){
+          client.publish(topic,message,{qos:1},()=>client.end(true));
+          setTimeout(()=>client.end(true),1600);
+        }else client.end(true);
+      }
+      active.clear();
+    }
+  };
 }
 async function packet(room,state){
   const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -603,10 +649,7 @@ function stopSharing(){
   sharing=null;
   clearInterval(room.timer);
   clearTimeout(room.connectLimit);
-  if(room.client.connected && room.endMessage){
-    room.client.publish(room.topic,room.endMessage,{qos:1},()=>room.client.end(true));
-    setTimeout(()=>room.client.end(true),1600);
-  }else room.client.end(true);
+  room.client?.end(room.topic,room.endMessage);
   inviteStatus();
 }
 function sharePanel(){
@@ -616,22 +659,25 @@ function sharePanel(){
     <div class="shareUrl"><input id="watchUrl" aria-label="观众链接" readonly value="${escapeText(sharing.url)}">
     <button class="pill" id="copyLink" data-action="copy">复制链接</button></div>
     <p class="shareStatus" id="shareStatus"></p>
-    <p class="shareStatus">通过 EMQX 公共服务转发加密消息，请勿分享敏感内容。</p>
+    <p class="shareStatus">通过公共服务转发加密消息，请勿分享敏感内容。</p>
     <div class="actions">
     <button class="danger" data-action="end">结束分享</button>
-    <button class="primary" data-action="screen">打开观众窗口</button></div>`);
+    <button class="primary" data-action="screen">打开观众窗口</button></div>`+timedButton);
   inviteStatus(!sharing.client.connected);
 }
 async function invite(){
+  if(scheduled){timedPanel();return}
   if(sharing){sharePanel();return}
-  show(heading('观众界面')+'<p id="connecting" class="guide">正在连接同步服务…</p>');
+  show(heading('观众界面')+'<p id="connecting" class="guide">正在选择可用的同步线路…</p>'+timedButton);
   const pending=$('connecting');
-  function failed(){
+  function failed(reason='当前网络未能接通同步线路。请换用手机流量或其他网络后重试。'){
     if(!pending.isConnected || !modal.open)return;
-    show(heading('暂时无法分享')+'<p class="guide">同步服务暂时无法连接。请检查网络后重试，单人转盘仍可使用。</p>'+
-      '<div class="actions"><button class="primary" data-action="invite">重试</button></div>');
+    show(heading('暂时无法分享')+'<p class="guide">'+reason+'</p>'+
+      '<div class="actions"><button class="primary" data-action="invite">重试</button></div>'+timedButton);
   }
   try{
+    if(!window.crypto?.subtle){failed('当前浏览器不支持加密分享，请用新版系统浏览器打开 HTTPS 网址。');return}
+    if(!window.mqtt?.connect){failed('同步组件未加载完成，请刷新网页后重试。');return}
     const keys=await crypto.subtle.generateKey(curve,false,['sign','verify']);
     const aes=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
     const pub=await crypto.subtle.exportKey('raw',keys.publicKey);
@@ -646,12 +692,11 @@ async function invite(){
       room.qr=qr.createDataURL(6);
     }
     if(!modal.open || !pending.isConnected)return;
-    const client=room.client=connect();
     sharing=room;
     room.connectLimit=setTimeout(()=>{
       if(sharing===room && !room.started){stopSharing();failed()}
     },15000);
-    client.on('connect',()=>{
+    room.client=connect(room.topic+'/join',()=>{
       if(sharing!==room)return;
       if(!room.started){
         if(!modal.open || !pending.isConnected){stopSharing();return}
@@ -661,18 +706,15 @@ async function invite(){
         room.timer=setInterval(publish,5000);
       }
       inviteStatus();
-      client.subscribe(room.topic+'/join');
       publish();
-    });
-    client.on('message',(topic)=>{
+    },()=>{if(sharing===room)inviteStatus(true)},(topic)=>{
       if(sharing===room && topic===room.topic+'/join' && Date.now()-(room.lastJoin||0)>500){
         room.lastJoin=Date.now();publish();
       }
     });
-    client.on('close',()=>{if(sharing===room)inviteStatus(true)});
   }catch{
     stopSharing();
-    failed();
+    failed('无法生成本次邀请，请刷新页面后用系统浏览器重试。');
   }
 }
 modal.addEventListener('close',()=>{
@@ -686,6 +728,76 @@ function screen(){
   }
   win.opener=null;
   modal.close();
+}
+// One standalone round for networks without a common relay. No live room is required.
+function timed(){
+  show(heading('单轮定时分享')+
+    '<p class="guide">生成链接后，转盘将在 30 秒后自动开始。好友打开链接，就能按设备时间一起看这一轮。</p>'+
+    '<p class="guide" style="margin-top:12px">链接中已包含选项和随机结果，发出后无法撤回。请勿用于敏感内容或正式抽奖。生成链接会结束实时分享。</p>'+
+    '<div class="actions"><button class="pill" data-action="close">取消</button><button class="primary" data-action="schedule">生成链接</button></div>');
+}
+function timedPanel(){
+  show(heading('单轮定时分享')+
+    '<p id="timeLeft" class="guide" style="text-align:center"></p>'+
+    '<div class="shareUrl"><input id="watchUrl" aria-label="单轮链接" readonly><button class="pill" id="copyLink" data-action="copy">复制链接</button></div>'+
+    '<p id="shareStatus" class="shareStatus">请把链接发给好友。晚到的好友可以看到这一轮的结果。</p>'+
+    '<div class="actions"><button class="primary" data-action="close">返回转盘</button></div>');
+  $('watchUrl').value=scheduled.url;
+  updateCountdown();
+}
+function updateCountdown(){
+  if(!scheduled)return;
+  const seconds=Math.ceil((scheduled.at-Date.now())/1000);
+  if(seconds<=0){
+    clearInterval(countdown);
+    const plan=scheduled;
+    scheduled=null;
+    $('inviteText').textContent='观众界面';
+    $('hint').textContent='单轮定时分享';
+    spin(plan);
+    return;
+  }
+  if($('timeLeft'))$('timeLeft').textContent=seconds+' 秒后自动开转';
+  $('spin').textContent=seconds+' 秒后开转';
+}
+function schedule(){
+  stopSharing();
+  const plan={name:current.name,items:current.items,selected:Math.floor(Math.random()*current.items.length),
+    from:angle,at:Date.now()+30000};
+  const url=location.href.split('#')[0]+'#round-'+encode(new TextEncoder().encode(JSON.stringify(plan)));
+  scheduled={...plan,url};
+  busy(true);
+  $('invite').disabled=false;
+  $('inviteText').textContent='单轮链接';
+  $('hint').textContent='保持页面打开，好友即可同步看这一轮';
+  timedPanel();
+  countdown=setInterval(updateCountdown,200);
+}
+function viewTimed(){
+  try{
+    if(location.hash.length>4096)throw Error();
+    const {name,items,selected,from,at}=JSON.parse(new TextDecoder().decode(decode(location.hash.slice(7))));
+    if(typeof name!=='string'||name.length>32||!Array.isArray(items)||items.length<2||items.length>12||
+       !items.every(x=>typeof x==='string'&&x.length<=32)||!Number.isInteger(selected)||selected<0||selected>=items.length||
+       !Number.isFinite(from)||from<0||from>=360||!Number.isSafeInteger(at)||at>Date.now()+300000)throw Error();
+    $('showName').textContent=name;
+    $('bigWheel').innerHTML=wheelMarkup(items);
+    $('disc').style.transform='rotate('+from+'deg)';
+    const draw=()=>{
+      const elapsed=Date.now()-at;
+      if(elapsed<0){
+        watchStatus('定时观看');
+        ticket('单轮分享',Math.ceil(-elapsed/1000)+' 秒后开转');
+        setTimeout(draw,Math.min(250,-elapsed));
+        return;
+      }
+      const done=()=>{watchStatus('本轮结束');ticket('本轮抽中',items[selected],true)};
+      watchStatus('定时观看',true);
+      ticket('单轮分享','转动中…');
+      animate({from,selected,duration:3650,start:performance.now()-elapsed},items.length,false,done);
+    };
+    draw();
+  }catch{watchStatus('链接无效');ticket('无法观看','请让好友重新发送完整链接')}
 }
 async function copyLink(){
   const input=$('watchUrl');
@@ -738,11 +850,12 @@ function watch(){
     $('full').innerHTML=icon(document.fullscreenElement?'shrink':'full');
     $('full').setAttribute('aria-label',document.fullscreenElement?'退出全屏':'全屏观看');
   });
+  if(timedLink){viewTimed();return}
   let stopped=false, client, timer, latest=0, lastSeen=Date.now(), roundKey='';
   function ended(){
     stopped=true;
     clearInterval(timer);
-    client?.end(true);
+    client?.end();
     cancelAnimationFrame(frame);
     watchStatus('已结束');
     $('bigWheel').innerHTML=svg(flower(),'0 0 100 100','face');
@@ -754,14 +867,9 @@ function watch(){
     const pub=decode(watching[2]);
     const verify=await crypto.subtle.importKey('raw',pub,curve,false,['verify']);
     const topic=await topicFor(pub);
-    client=connect();
-    client.on('connect',()=>{
-      client.subscribe(topic,err=>{
-        if(!err && !stopped)client.publish(topic+'/join','1');
-      });
-    });
-    client.on('close',()=>{if(!stopped)watchStatus('重连中')});
-    client.on('message',async(channel,payload)=>{
+    client=connect(topic,path=>{
+      if(!stopped)path.publish(topic+'/join','1');
+    },()=>{if(!stopped)watchStatus('重连中')},async(channel,payload)=>{
       if(stopped || channel!==topic || payload.length>8192)return;
       try{
         const [sig,body]=payload.toString().split('.').map(decode);
@@ -788,17 +896,18 @@ function watch(){
       if(age>40000){ended();return}
       if(age>9000){
         watchStatus('等待同步');
-        if(!latest)ticket('等待主持人','请确认分享仍在进行');
+        if(!latest)ticket('等待主持人','可请好友改用单轮定时分享');
         if(client.connected)client.publish(topic+'/join','1');
       }
     },4000);
   }
   receive().catch(ended);
-  window.addEventListener('pagehide',()=>{stopped=true;clearInterval(timer);client?.end(true)});
+  window.addEventListener('pagehide',()=>{stopped=true;clearInterval(timer);client?.end()});
   window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 }
 const actions={
   invite,screen,copy:copyLink,
+  timed,schedule,
   end:()=>{stopSharing();modal.close()},
   fullscreen:()=>{(document.fullscreenElement?document.exitFullscreen():document.body.requestFullscreen()).catch(()=>{})},
   home:()=>go(),
@@ -821,7 +930,7 @@ document.addEventListener('click',event=>{
   else if(btn.dataset.action)actions[btn.dataset.action]();
 });
 window.addEventListener('hashchange',()=>{
-  if(watching || location.hash.startsWith('#watch-'))location.reload();
+  if(watching || /^#(watch|round)-/.test(location.hash))location.reload();
   else route();
 });
 if(watching)watch();
