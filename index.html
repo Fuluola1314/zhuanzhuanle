@@ -119,6 +119,18 @@ dialog{padding:22px}.result h3{font-size:28px}
 #invite{background:var(--lilac);height:54px;padding:0 24px;font-size:17px}
 #invite.live,.liveBadge.online{background:#a2e8c3}
 #invite.interrupted{background:#ffb49b}
+#members{height:54px;font-size:17px}
+#members:disabled{opacity:.6}
+#nickname{margin-top:20px;max-width:100%;font-size:14px}
+#nicknameText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#memberSummary{font-size:14px;color:#564a43;margin:-8px 0 14px}
+#memberList{list-style:none;padding:0;margin:0;max-height:42dvh;overflow:auto}
+#memberList li{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px dashed #c4bdb2}
+#memberList strong{flex:1;min-width:0;overflow-wrap:anywhere}
+#memberList small{display:block;font-size:12px;font-weight:500;color:#685f56}
+.avatar{height:38px;width:38px;flex:none;display:grid;place-items:center;border:2px solid;border-radius:50%;font-weight:bold}
+.memberRole{font-size:13px;font-weight:bold;background:#a2e8c3;border-radius:16px;padding:4px 10px}
+#memberList li:first-child .memberRole{background:var(--lilac)}
 #audienceCount{display:flex;align-items:center;justify-content:center;gap:8px;width:fit-content;margin:0 auto 12px;background:#a2e8c3;border:2px solid;border-radius:20px;padding:5px 14px;font-weight:bold;font-size:14px}
 #audienceCount:before{content:"";width:8px;height:8px;border-radius:50%;background:#147149}
 #audienceCount.offline{background:#ffdf88}
@@ -148,9 +160,9 @@ dialog{padding:22px}.result h3{font-size:28px}
 .watching .brand:hover svg{transform:none}
 .watching:fullscreen{background:var(--paper);overflow:auto}
 @media(max-width:680px){
-  .spinRow{gap:10px;width:min(100%,390px)}
-  #spin,#invite{height:48px;padding:0 6px;gap:5px;letter-spacing:0;font-size:16px}
-  #spin{width:52%}#invite{width:44%}
+  .spinRow{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,390px)}
+  #spin,#invite,#members{height:48px;padding:0 6px;gap:5px;letter-spacing:0;font-size:16px}
+  #spin{width:100%;grid-column:1/-1}
   .watching .stage{display:flex;min-height:0;padding:18px 14px 26px;gap:16px;margin-bottom:24px}
   .board{width:100%}
   .board h2{font-size:24px;margin-bottom:16px}
@@ -163,7 +175,7 @@ dialog{padding:22px}.result h3{font-size:28px}
   .watching nav{gap:7px}
 }
 @media(max-width:380px){
-  #spin,#invite{font-size:14px}
+  #spin,#invite,#members{font-size:14px}
   .watching .brand{font-size:19px;gap:3px}
   .watching .brand svg{width:34px}
   .watching .wrap{width:93%}
@@ -212,6 +224,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 <div class="spinRow">
 <button class="primary" id="spin" data-action="spin"></button>
 <button class="pill" id="invite" data-action="invite"><i data-icon="eye"></i><span id="inviteText">观众界面</span></button>
+<button class="pill" id="members" data-action="members" aria-haspopup="dialog"><i data-icon="people"></i>房间人员</button>
 </div>
 <p class="hint" id="hint" aria-live="polite"></p>
 </div>
@@ -224,6 +237,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 <p><span id="badgeIcon"></span><span id="phase">观众席</span></p>
 <strong id="answer">正在连接…</strong>
 </div>
+<button class="pill" id="nickname" hidden aria-haspopup="dialog"><i data-icon="edit"></i><span id="nicknameText"></span>改名</button>
 </div>
 </section>
 </main>
@@ -237,6 +251,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 const $ = id => document.getElementById(id);
 const ink = '#24221f', white = '#fffdf5';
 const paths = {
+  people:'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 20v-1a7 5 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 3q4 1 4 5',
   eye:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
   shrink:'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6',
@@ -441,6 +456,7 @@ function renderWheel(){
 function nText(n){return '共 '+n+' 个选项，抽中概率相同'}
 function busy(value) {
   $('spin').disabled=$('wheel').disabled=value;
+  $('members').disabled=value;
   $('invite').disabled=value;
   document.querySelector('[data-action="edit"]').disabled=value;
   document.querySelector('[data-action="history"]').disabled=value;
@@ -635,12 +651,19 @@ async function packet(room,state){
 }
 // One temporary ID per viewer page, shared across its relay connections.
 const presenceTag=new TextEncoder().encode('zzl/viewer/v1');
-async function viewerSignals(aes){
-  const id=crypto.getRandomValues(new Uint8Array(12));
+function seatCode(id){
+  return Array.from(id.slice(0,3),n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+function cleanNickname(text){
+  return text.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim();
+}
+async function viewerSignals(aes,id,name='',version=0){
+  // The original 13-byte payload remains valid for anonymous viewers.
+  const extra=version?[version>>8,version&255,...new TextEncoder().encode(name)]:[];
   // Prepare the leave signal ahead of time so pagehide needs no async work.
   return Promise.all([0,1,2].map(async action=>{
     const iv=crypto.getRandomValues(new Uint8Array(12));
-    const body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:presenceTag},aes,new Uint8Array([action,...id]));
+    const body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:presenceTag},aes,new Uint8Array([action,...id,...extra]));
     return encode([...iv,...new Uint8Array(body)]);
   }));
 }
@@ -654,19 +677,24 @@ function queueSnapshot(room){
 }
 async function joined(room,payload){
   if(payload.length===1 && payload.toString()==='1'){queueSnapshot(room);return}
-  if(payload.length!==55)return;
+  if(payload.length<55 || payload.length>122)return;
   try{
     const bytes=decode(payload.toString());
     const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12),additionalData:presenceTag},room.aes,bytes.slice(12));
-    const [action,...id]=new Uint8Array(data);
-    if(sharing!==room || id.length!==12 || action>2)return;
-    const key=encode(id), before=room.viewers.size;
-    if(action===0)room.viewers.delete(key);
-    else{
-      room.viewers.set(key,performance.now());
-      if(action===1)queueSnapshot(room);
+    const bytesIn=new Uint8Array(data),action=bytesIn[0],id=bytesIn.slice(1,13);
+    if(sharing!==room || id.length!==12 || action>2 || bytesIn.length===14)return;
+    const key=encode(id), old=room.viewers.get(key);
+    const version=bytesIn.length===13?0:new DataView(data).getUint16(13);
+    if(old && version<old.version)return;
+    if(action===0){
+      if(room.viewers.delete(key))updateCount();
+      return;
     }
-    if(room.viewers.size!==before)updateCount();
+    const name=cleanNickname(new TextDecoder('utf-8',{fatal:true}).decode(bytesIn.slice(15)));
+    if(Array.from(name).length>12)return;
+    room.viewers.set(key,{last:performance.now(),code:seatCode(id),name,version});
+    if(action===1)queueSnapshot(room);
+    if(!old || name!==old.name)updateCount();
   }catch{} // Ignore unrelated data from public relays.
 }
 function updateCount(){
@@ -674,9 +702,30 @@ function updateCount(){
   const count=sharing?.viewers.size||0;
   $('inviteText').textContent=offline?'重连中':!sharing?'观众界面':count?(count>99?'99+':count)+' 人观看':'分享中';
   if($('audienceCount')){
-    $('audienceCount').textContent=offline?'正在重连':count?'正在观看 · '+count+' 人':'等待好友加入';
+    $('audienceCount').textContent='房间人员 · '+(offline?'正在重连':count+' 人观看')+' ›';
     $('audienceCount').classList.toggle('offline',!!offline);
   }
+  if(modal.open && $('memberList'))renderMembers();
+}
+function renderMembers(){
+  const viewers=Array.from(sharing?.viewers.values()||[]);
+  const offline=sharing && !sharing.client.connected;
+  $('memberSummary').textContent=offline?'正在重连，暂时显示上次的名单':
+    viewers.length?'共 '+(viewers.length+1)+' 人 · 1 位主持人，'+viewers.length+' 位观众':'目前只有你，邀请好友一起看吧';
+  const host='<li><span class="avatar" style="background:#ffdb55">'+icon('people')+'</span><strong>我</strong><span class="memberRole">主持人</span></li>';
+  const rows=viewers.map(({code,name},i)=>{
+    const title=name||'观众 '+code;
+    const avatar='<span class="avatar" style="background:'+colors[i%colors.length]+'">'+escapeText(Array.from(title)[0])+'</span>';
+    return '<li>'+avatar+'<strong><bdi>'+escapeText(title)+'</bdi>'+(name?'<small>编号 '+code+'</small>':'')+'</strong><span class="memberRole">观众</span></li>';
+  });
+  $('memberList').innerHTML=host+rows.join('');
+}
+function members(){
+  show(heading('房间人员')+
+    '<p id="memberSummary" role="status"></p><ul id="memberList"></ul>'+
+    '<p class="shareStatus" style="margin-top:16px">每个观众窗口计一人，离线后约 30 秒内更新。</p>'+
+    '<div class="actions"><button class="primary" data-action="invite">'+icon('plus')+'邀请好友</button></div>');
+  renderMembers();
 }
 function inviteStatus(failed=false){
   updateCount();
@@ -704,7 +753,7 @@ function stopSharing(){
 }
 function sharePanel(){
   const image=sharing.qr?'<img class="qr" alt="观众扫码观看" src="'+sharing.qr+'">':'';
-  show(heading('邀请好友观看')+'<p id="audienceCount" role="status"></p>'+image+`
+  show(heading('邀请好友观看')+'<button id="audienceCount" data-action="members"></button>'+image+`
     <p class="guide" style="text-align:center">把同一个链接发到群里，或让好友扫码。<br>多人可同时观看，无需同一 Wi-Fi。</p>
     <div class="shareUrl"><input id="watchUrl" aria-label="观众链接" readonly value="${escapeText(sharing.url)}">
     <button class="pill" id="copyLink" data-action="copy">复制链接</button></div>
@@ -755,7 +804,7 @@ async function invite(){
         sharePanel();
         room.timer=setInterval(()=>{
           const before=room.viewers.size;
-          for(const [id,last] of room.viewers)if(performance.now()-last>25000)room.viewers.delete(id);
+          for(const [id,viewer] of room.viewers)if(performance.now()-viewer.last>25000)room.viewers.delete(id);
           if(before!==room.viewers.size)updateCount();
           publish();
         },5000);
@@ -907,6 +956,8 @@ function watch(){
   let stopped=false, client, timer, latest=0, lastSeen=Date.now(), roundKey='',leaveTopic,leave;
   function ended(){
     stopped=true;
+    $('nickname').hidden=true;
+    modal.close();
     clearInterval(timer);
     client?.end(leaveTopic,leave);
     cancelAnimationFrame(frame);
@@ -920,10 +971,49 @@ function watch(){
     const pub=decode(watching[2]);
     const verify=await crypto.subtle.importKey('raw',pub,curve,false,['verify']);
     const topic=await topicFor(pub);
-    const [bye,join,heartbeat]=await viewerSignals(aes);
+    const id=crypto.getRandomValues(new Uint8Array(12));
+    const fallback='观众 '+seatCode(id);
+    let version=0,name='';
+    let [bye,join,heartbeat]=await viewerSignals(aes,id);
     if(stopped)return;
     leaveTopic=topic+'/join';
     leave=bye;
+    $('nicknameText').textContent=fallback;
+    $('nickname').hidden=false;
+    $('nickname').onclick=()=>{
+      show(heading('修改昵称')+
+        '<form id="nickForm"><label for="nickInput">本次观看的昵称<span>最多 12 个字</span></label>'+
+        '<input id="nickInput" maxlength="24" autocomplete="off">'+
+        '<p class="error" id="nickError" role="alert"></p>'+
+        '<p class="guide">昵称将显示在主持人的名单里。请勿填写真实姓名或联系方式。留空可恢复临时编号。</p>'+
+        '<div class="actions"><button class="primary" type="submit">保存昵称</button></div></form>');
+      const input=$('nickInput'), form=$('nickForm');
+      input.placeholder=fallback;
+      input.value=name;
+      input.focus();
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        const next=cleanNickname(input.value);
+        if(Array.from(next).length>12)return $('nickError').textContent='昵称最多 12 个字';
+        if(next===name){modal.close();return}
+        const submit=form.querySelector('button');
+        if(submit.disabled)return;
+        submit.disabled=true;
+        try{
+          const signals=await viewerSignals(aes,id,next,version+1);
+          if(stopped || !modal.open || !form.isConnected)return;
+          [leave,join,heartbeat]=signals;
+          name=next;
+          version++;
+          $('nicknameText').textContent=name||fallback;
+          if(client.connected)client.publish(leaveTopic,heartbeat);
+          modal.close();
+        }catch{
+          submit.disabled=false;
+          if(form.isConnected)$('nickError').textContent='昵称保存失败，请重试';
+        }
+      };
+    };
     let lastPing=0;
     client=connect(topic,path=>{
       if(!stopped)path.publish(leaveTopic,join);
@@ -967,6 +1057,7 @@ function watch(){
   window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 }
 const actions={
+  members,
   invite,screen,copy:copyLink,
   timed,schedule,
   end:()=>{stopSharing();modal.close()},
