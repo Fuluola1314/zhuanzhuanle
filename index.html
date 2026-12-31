@@ -89,6 +89,37 @@ label{display:block;font-weight:bold;margin:18px 0 8px}
 label span{font-size:13px;color:#685f56;font-weight:500;margin-left:8px}
 input,textarea{display:block;width:100%;border:2px solid var(--ink);border-radius:12px;background:white;padding:12px;font-size:16px}
 textarea{line-height:1.7;resize:vertical;min-height:100px;height:min(225px,28vh)}
+dialog:has(#editor){width:min(510px,94%)}
+.editTools,.optionLine,.oddsLine{display:flex;align-items:center;gap:8px}
+.editTools{justify-content:space-between;margin:16px 0 8px}
+.editTools button{font-size:14px;color:#563c99;min-height:34px}
+.editNote{color:#645950;font-size:13px;line-height:1.6}
+.optionLine{display:grid;grid-template-columns:minmax(0,1fr) 80px 68px 32px;margin:8px 0}
+.optionLine input{padding:8px;min-width:0;height:42px;border-radius:10px}
+.optionLine .weight{text-align:center;background:#f3edff}
+.optionLine output,.optionLine span:not(:first-child){text-align:center}
+.optionLine output,.oddsLine b{font-variant-numeric:tabular-nums;font-size:14px}
+.optionLine output{font-weight:bold}
+.optionLine button{height:38px;color:#8e3a30}
+.optionLine button:disabled{opacity:.25}
+.optionHead{font-size:14px;font-weight:bold;margin-top:12px}
+#addOption{width:100%;height:40px;border:2px dashed #94846e;border-radius:12px;font-size:15px}
+#addOption:disabled{opacity:.5}
+.odds{width:min(100%,390px);font-size:14px}
+.odds summary{text-align:center;cursor:pointer;font-weight:bold;padding:6px}
+.oddsList{background:var(--paper);border:2px solid;border-radius:16px;padding:8px 14px;margin-top:6px;max-height:210px;overflow:auto}
+.oddsLine{padding:6px 0;text-align:left;overflow-wrap:anywhere}
+.oddsLine i{width:14px;height:14px;border-radius:50%;border:1.5px solid;flex:none}
+.oddsLine b{margin-left:auto}
+#watchOdds{margin:12px auto 0}
+@media(max-width:460px){
+  dialog:has(#editor){padding:16px}
+  .optionLine{grid-template-columns:minmax(0,1fr) 54px 58px 27px;gap:4px}
+  .optionLine input{padding:6px}
+  .optionLine output{font-size:13px}
+  .optionLine .weight{appearance:textfield}
+  .weight::-webkit-inner-spin-button{appearance:none}
+}
 .actions{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:24px}
 .actions button{flex:1;height:48px;padding:0 12px;font-size:16px;white-space:nowrap}
 .actions .danger{color:#ae3025;flex:none}
@@ -259,6 +290,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 <button class="pill" id="members" data-action="members" aria-haspopup="dialog"><i data-icon="people"></i>房间人员</button>
 </div>
 <p class="hint" id="hint" aria-live="polite"></p>
+<details class="odds" id="playOdds" hidden><summary>查看抽中概率</summary><div class="oddsList"></div></details>
 </div>
 </section>
 <section id="watch" class="stage" hidden aria-label="观众界面">
@@ -269,6 +301,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 <p><span id="badgeIcon"></span><span id="phase">观众席</span></p>
 <strong id="answer">正在连接…</strong>
 </div>
+<details class="odds" id="watchOdds" hidden><summary>查看抽中概率</summary><div class="oddsList"></div></details>
 <button class="pill" id="leaveRoom" data-action="leaveRoom" hidden><i data-icon="back"></i>退出到首页</button>
 </div>
 </section>
@@ -324,10 +357,14 @@ function star(x,y,size,color,angle=0) {
   return `<path transform="translate(${x} ${y}) rotate(${angle}) scale(${size/50})" fill="${color}" vector-effect="non-scaling-stroke" stroke-width="2.7" d="M0-26C2-8 7-3 22 0Q3 4 0 26Q-4 3-22 0Q-3-4 0-26Z"/>`;
 }
 const colors = ['#ff967a','#fff3c7','#81d9bc','#c4acff','#ffb0cb','#ffdb55','#91caff','#fff5d7'];
-function sectors(radius,palette,outline) {
-  const step=360/palette.length, half=Math.PI/palette.length;
-  const x=radius*Math.sin(half),y=-radius*Math.cos(half);
-  return palette.map((color,i)=>`<path transform="rotate(${i*step})" d="M0 0L${-x} ${y}A${radius} ${radius} 0 0 1 ${x} ${y}Z" fill="${color}" stroke-width="${outline}"/>`).join('');
+function sectors(radius,palette,outline,slices=wheelSlices(palette.map(()=>1))) {
+  return slices.map(({mid,span},i)=>{
+    if(!span)return '';
+    if(span===360)return circle(radius,palette[i],0,0,outline);
+    const half=span*Math.PI/360;
+    const x=radius*Math.sin(half),y=-radius*Math.cos(half);
+    return `<path transform="rotate(${mid})" d="M0 0L${-x} ${y}A${radius} ${radius} 0 ${span>180?1:0} 1 ${x} ${y}Z" fill="${palette[i]}" stroke-width="${outline}"/>`;
+  }).join('');
 }
 function studs(r,count,size) {
   return repeat(count,i=>`<g transform="rotate(${360*i/count})">${circle(size,white,0,-r,2)}</g>`);
@@ -454,22 +491,63 @@ function tick(frequency,duration=.045) {
 }
 let current, angle=0, frame=0;
 let round={from:0,selected:-1,duration:0};
-function wheelMarkup(items){
-  const n=items.length;
+function validWeights(weights,n){
+  return Array.isArray(weights) && weights.length===n &&
+    weights.every(x=>Number.isInteger(x) && x>=0 && x<=999) && weights.some(x=>x>0);
+}
+function weightsFor({weights,items}){
+  return validWeights(weights,items.length)?weights:items.map(()=>1);
+}
+function totalWeight(weights){return weights.reduce((sum,w)=>sum+w,0)}
+function probability(weight,total){
+  if(!total)return '—';
+  const pct=weight*100/total;
+  if(pct>0 && pct<.01)return '<0.01%';
+  return Number(pct.toFixed(2))+'%';
+}
+function pickIndex(weights,roll=Math.random()){
+  let ticket=Math.floor(roll*totalWeight(weights));
+  return weights.findIndex(weight=>(ticket-=weight)<0);
+}
+function wheelSlices(weights){
+  const total=totalWeight(weights);
+  // Keep the first active option centered under the pointer on a fresh wheel.
+  let start=-weights.find(w=>w>0)*180/total;
+  return weights.map(weight=>{
+    const span=weight*360/total, mid=start+span/2;
+    const slice={start,span,mid};
+    start+=span;
+    return slice;
+  });
+}
+function wheelColors(n){
   const palette=colors.slice(0,n);
   while(palette.length<n)palette.push(colors[palette.length-8]);
   if(palette.at(-1)===palette[0])palette[n-1]=colors[3];
+  return palette;
+}
+function showOdds(id,items,weights){
+  const box=$(id),total=totalWeight(weights),palette=wheelColors(items.length);
+  box.hidden=weights.every(w=>w===weights[0]);
+  box.querySelector('.oddsList').innerHTML=items.map((item,i)=>
+    `<div class="oddsLine"><i style="background:${palette[i]}"></i><span>${i+1}. ${escapeText(item)}</span><b>${escapeText(probability(weights[i],total))}</b></div>`).join('');
+}
+function wheelMarkup(items,weights){
+  const n=items.length,palette=wheelColors(n),slices=wheelSlices(weights);
   const labels=items.map((item,i)=>{
+    const {span,mid}=slices[i];
+    if(span<6)return '';
+    if(span<13)item=String(i+1);
     const length=Array.from(item).length;
-    const size=Math.min(n>9?24:30,132/length);
-    return `<text transform="rotate(${i*360/n-90})" x="136" y="0" font-size="${size}" text-anchor="middle" dominant-baseline="central" fill="${ink}" stroke="none" font-weight="bold">${escapeText(item)}</text>`;
+    const size=Math.min(30,132/length,span*1.5);
+    return `<text transform="rotate(${mid-90})" x="${span<13?163:136}" y="0" font-size="${size}" text-anchor="middle" dominant-baseline="central" fill="${ink}" stroke="none" font-weight="bold">${escapeText(item)}</text>`;
   }).join('');
   return svg(`
     ${circle(250,ink,3,6,5)}
     <g id="disc">
       ${circle(250,'#ba9bff',0,0,5)}
       ${studs(236,24,5)}
-      ${sectors(222,palette,3)}
+      ${sectors(222,palette,3,slices)}
       ${circle(222,'none',0,0,4)}${labels}
     </g>
     ${circle(56,ink,2,4)}${circle(56,white,0,0,5)}
@@ -477,15 +555,16 @@ function wheelMarkup(items){
     <g transform="translate(0 -251) scale(1.05)">${pointer(0)}</g>`,'-265 -280 530 544','wheelFace');
 }
 function renderWheel(){
-  $('wheel').innerHTML=wheelMarkup(current.items);
+  current.weights=weightsFor(current);
+  $('wheel').innerHTML=wheelMarkup(current.items,current.weights);
+  showOdds('playOdds',current.items,current.weights);
   $('wheelName').textContent=current.name;
-  $('hint').textContent=nText(current.items.length);
+  $('hint').textContent='共 '+current.items.length+' 个选项，'+($('playOdds').hidden?'抽中概率相同':'按权重抽选');
   angle=0;
   round={from:0,selected:-1,duration:0};
   publish();
   busy(false);
 }
-function nText(n){return '共 '+n+' 个选项，抽中概率相同'}
 function busy(value) {
   $('spin').disabled=$('wheel').disabled=value;
   $('members').disabled=value;
@@ -522,11 +601,11 @@ function spin(plan=null){
   if(!current || ($('spin').disabled && !plan) || watching)return;
   modal.close();
   busy(true);
-  const selected=plan?.selected??Math.floor(Math.random()*current.items.length);
+  const selected=plan?.selected??pickIndex(current.weights);
   const duration=(!plan && matchMedia('(prefers-reduced-motion: reduce)').matches)?200:3650;
   round={from:angle, selected, duration, start:performance.now()-(plan?Math.max(0,Date.now()-plan.at):0)};
   publish();
-  animate(round,current.items.length,true,end=>{
+  animate(round,current.weights,true,end=>{
     angle=end;
     round={from:end,selected,duration:0};
     publish();
@@ -543,19 +622,24 @@ function spin(plan=null){
       <button class="primary" data-action="spin">再转一次</button></div></div>`);
   });
 }
-function animate({from,selected,duration,start},count,audible,finish){
-  const step=360/count;
-  const end=(360-step*selected)%360;
+function animate({from,selected,duration,start},weights,audible,finish){
+  const slices=wheelSlices(weights);
+  const end=(360-slices[selected].mid)%360;
+  function underPointer(angle){
+    const offset=slices[0].start;
+    const at=offset+(((-angle-offset)%360)+360)%360;
+    return slices.findIndex(s=>s.span && at<s.start+s.span);
+  }
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const length=5*360+(end-from+360)%360;
-  let lastIndex=Math.floor(from/step+.5);
+  let lastIndex=underPointer(from);
   const disc=$('disc');
   disc.style.transform='rotate('+from+'deg)';
   if(audible)tick(560);
   function update(time){
     const t=Math.min(1,Math.max(0,(time-start)/duration));
     const a=from+length*(1-(1-t)**3);
-    const index=Math.floor(a/step+.5);
+    const index=underPointer(a);
     if(audible && !reduced && index!==lastIndex){tick(760);lastIndex=index}
     if(!reduced)disc.style.transform='rotate('+a+'deg)';
     if(t<1){frame=requestAnimationFrame(update);return}
@@ -576,26 +660,106 @@ function editor(w){
     <form id="editor">
       <label for="name">转盘名称</label>
       <input id="name" maxlength="16" autocomplete="off" placeholder="例如，今晚看什么" required>
-      <label for="options">转盘选项<span>每行一个，共 2–12 个</span></label>
-      <textarea id="options" required placeholder="喜剧片&#10;科幻片&#10;纪录片"></textarea>
+      <div class="editTools"><strong>转盘选项</strong><button type="button" id="bulk">批量编辑</button>
+      <button type="button" id="resetWeights">恢复等权</button></div>
+      <div id="weightEditor">
+        <p class="editNote">权重填 0–999 的整数，越大越容易抽中。填 0 暂停抽取该项。</p>
+        <div class="optionLine optionHead"><span>选项名称</span><span>权重</span><span>概率</span></div>
+        <div id="optionRows"></div>
+        <button type="button" id="addOption">${icon('plus')}添加选项</button>
+      </div>
+      <div id="bulkEditor" hidden>
+        <label for="options">每行一个选项<span>共 2–12 个，每项最多 8 个字</span></label>
+        <textarea id="options" placeholder="喜剧片&#10;科幻片&#10;纪录片"></textarea>
+        <p class="editNote">同名选项保留原权重，新增或改名的选项权重为 1。</p>
+      </div>
       <p role="alert" class="error" id="error"></p>
       <div class="actions">
       ${w && w.id!=='lucky'?'<button type="button" class="danger" data-action="delete">删除转盘</button>':''}
       <button class="primary" type="submit">${w?'保存修改':'创建并进入'}</button></div>
     </form>`);
   $('name').value=w?.name||'';
-  $('options').value=w?.items.join('\n')||'';
+  const rows=$('optionRows');
+  const fields=()=>Array.from(rows.children);
+  const readRows=()=>fields().map(row=>({
+    item:row.querySelector('.optionName').value.trim(),
+    weight:row.querySelector('.weight').valueAsNumber
+  }));
+  function refresh(){
+    const list=readRows(), weights=list.map(x=>x.weight);
+    const total=validWeights(weights,list.length)?totalWeight(weights):0;
+    fields().forEach((row,i)=>{
+      const label=list[i].item||'选项 '+(i+1);
+      row.querySelector('.optionName').setAttribute('aria-label','选项 '+(i+1));
+      row.querySelector('.weight').setAttribute('aria-label',label+'的权重');
+      row.querySelector('output').textContent=probability(weights[i],total);
+      const remove=row.querySelector('button');
+      remove.disabled=list.length<=2;
+      remove.setAttribute('aria-label','移除'+label);
+    });
+    $('addOption').disabled=list.length>=12;
+    $('error').textContent='';
+  }
+  function add(item='',weight=1){
+    const row=document.createElement('div');
+    row.className='optionLine';
+    row.innerHTML='<input class="optionName" placeholder="输入选项" autocomplete="off" required>'+
+      '<input class="weight" type="number" inputmode="numeric" min="0" max="999" step="1" required>'+
+      '<output></output><button type="button">'+icon('close')+'</button>';
+    row.querySelector('.optionName').value=item;
+    row.querySelector('.weight').value=weight;
+    row.querySelector('button').onclick=()=>{row.remove();refresh()};
+    rows.append(row);
+  }
+  const initial=w?weightsFor(w):[1,1];
+  initial.forEach((weight,i)=>add(w?.items[i],weight));
+  refresh();
+  rows.oninput=refresh;
+  $('addOption').onclick=()=>{add();refresh();rows.lastElementChild.querySelector('input').focus()};
+  $('resetWeights').onclick=()=>{
+    rows.querySelectorAll('.weight').forEach(field=>field.value=1);
+    refresh();
+  };
+  function bulkMode(enabled){
+    $('bulkEditor').hidden=!enabled;
+    $('weightEditor').hidden=$('resetWeights').hidden=enabled;
+    rows.querySelectorAll('input').forEach(field=>field.disabled=enabled);
+    $('bulk').textContent=enabled?'设置权重':'批量编辑';
+    $('error').textContent='';
+  }
+  function readBulk(){
+    const previous=new Map(readRows().map(x=>[x.item,x.weight]));
+    return $('options').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+      .map(item=>({item,weight:previous.get(item)??1}));
+  }
+  $('bulk').onclick=()=>{
+    if($('bulkEditor').hidden){
+      $('options').value=readRows().map(x=>x.item).join('\n');
+      bulkMode(true);
+      $('options').focus();
+    }else{
+      const list=readBulk();
+      if(list.length>12)return $('error').textContent='最多 12 个选项';
+      rows.replaceChildren();
+      list.forEach(x=>add(x.item,x.weight));
+      while(rows.childElementCount<2)add();
+      bulkMode(false);
+      refresh();
+    }
+  };
   if(!w)$('name').focus();
   $('editor').onsubmit=event=>{
     event.preventDefault();
-    const name=$('name').value.trim(), items=$('options').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+    const list=$('bulkEditor').hidden?readRows():readBulk();
+    const name=$('name').value.trim(),items=list.map(x=>x.item),weights=list.map(x=>x.weight);
     if(!name)return $('error').textContent='请输入转盘名称';
-    if(items.length<2 || items.length>12)return $('error').textContent='请填写 2 到 12 个选项，每行一个';
+    if(items.length<2 || items.length>12 || items.some(s=>!s))return $('error').textContent='请填写 2 到 12 个非空选项';
     if(items.some(s=>Array.from(s).length>8))return $('error').textContent='每个选项最多 8 个字';
     if(new Set(items).size!==items.length)return $('error').textContent='选项有重复，请修改后再保存';
+    if(!validWeights(weights,items.length))return $('error').textContent='权重需为 0–999 的整数，至少一项大于 0';
     const id=w?.id || 'custom'+Date.now();
-    if(w)Object.assign(w,{name,items});
-    else data.wheels.splice(1,0,{id,name,items});
+    if(w)Object.assign(w,{name,items,weights});
+    else data.wheels.splice(1,0,{id,name,items,weights});
     save();
     go(id);
   };
@@ -815,7 +979,7 @@ async function publish(){
   const room=sharing;
   if(!room?.client.connected)return;
   const {from,selected,duration,start}=round;
-  const text=await packet(room,{seq:++revision,name:current.name,items:current.items,from,selected,duration,
+  const text=await packet(room,{seq:++revision,name:current.name,items:current.items,weights:current.weights,from,selected,duration,
     elapsed:duration ? Math.max(0,performance.now()-start) : 0});
   if(room===sharing && room.client.connected)room.client.publish(room.topic,text);
 }
@@ -942,7 +1106,7 @@ function updateCountdown(){
 }
 function schedule(){
   stopSharing();
-  const plan={name:current.name,items:current.items,selected:Math.floor(Math.random()*current.items.length),
+  const plan={name:current.name,items:current.items,weights:current.weights,selected:pickIndex(current.weights),
     from:angle,at:Date.now()+30000};
   const url=location.href.split('#')[0]+'#round-'+encode(new TextEncoder().encode(JSON.stringify(plan)));
   scheduled={...plan,url};
@@ -955,17 +1119,19 @@ function schedule(){
 }
 function readRound(hash){
     if(hash.length>4096 || !/^#round-[\w-]+$/.test(hash))throw Error();
-    const {name,items,selected,from,at}=JSON.parse(new TextDecoder().decode(decode(hash.slice(7))));
+    const {name,items,weights,selected,from,at}=JSON.parse(new TextDecoder().decode(decode(hash.slice(7))));
     if(typeof name!=='string'||name.length>32||!Array.isArray(items)||items.length<2||items.length>12||
        !items.every(x=>typeof x==='string'&&x.length<=32)||!Number.isInteger(selected)||selected<0||selected>=items.length||
        !Number.isFinite(from)||from<0||from>=360||!Number.isSafeInteger(at)||at>Date.now()+300000)throw Error();
-    return {name,items,selected,from,at};
+    if(weights!==undefined && (!validWeights(weights,items.length) || !weights[selected]))throw Error();
+    return {name,items,weights:weightsFor({items,weights}),selected,from,at};
 }
 function viewTimed(){
   try{
-    const {name,items,selected,from,at}=readRound(location.hash);
+    const {name,items,weights,selected,from,at}=readRound(location.hash);
     $('showName').textContent=name;
-    $('bigWheel').innerHTML=wheelMarkup(items);
+    $('bigWheel').innerHTML=wheelMarkup(items,weights);
+    showOdds('watchOdds',items,weights);
     $('disc').style.transform='rotate('+from+'deg)';
     const draw=()=>{
       const elapsed=Date.now()-at;
@@ -978,7 +1144,7 @@ function viewTimed(){
       const done=()=>{watchStatus('本轮结束');ticket('本轮抽中',items[selected],true)};
       watchStatus('定时观看',true);
       ticket('单轮分享','转动中…');
-      animate({from,selected,duration:3650,start:performance.now()-elapsed},items.length,false,done);
+      animate({from,selected,duration:3650,start:performance.now()-elapsed},weights,false,done);
     };
     draw();
   }catch{watchStatus('链接无效');ticket('无法观看','请让好友重新发送完整链接')}
@@ -1009,16 +1175,17 @@ function watchStatus(text,online=false){
 }
 function paintView(state){
   cancelAnimationFrame(frame);
-  const {name,items,selected,from,duration,elapsed}=state;
+  const {name,items,weights,selected,from,duration,elapsed}=state;
   $('showName').textContent=name;
-  $('bigWheel').innerHTML=wheelMarkup(items);
+  $('bigWheel').innerHTML=wheelMarkup(items,weights);
+  showOdds('watchOdds',items,weights);
   $('disc').style.transform='rotate('+from+'deg)';
   watchStatus('观看中',true);
   if(selected===-1){ticket('观众席','等待开始');return}
   const result=()=>ticket('本轮抽中',items[selected],true);
   if(!duration){result();return}
   ticket('观众席','转动中…');
-  animate({...state,start:performance.now()-elapsed},items.length,false,result);
+  animate({...state,start:performance.now()-elapsed},weights,false,result);
 }
 function joinRoom(){
   show(heading('加入房间')+
@@ -1111,6 +1278,8 @@ function watch(){
     client?.end(leaveTopic,leave);
     cancelAnimationFrame(frame);
     watchStatus('已结束');
+    $('watchOdds').hidden=true;
+    $('watchOdds').querySelector('.oddsList').replaceChildren();
     $('bigWheel').innerHTML=svg(flower(),'0 0 100 100','face');
     $('showName').textContent='观众界面';
     ticket('分享已结束或连接超时','请向好友获取新邀请');
@@ -1143,10 +1312,13 @@ function watch(){
           typeof state.name!=='string' || state.name.length>32 ||
           !Number.isInteger(state.selected) || state.selected < -1 || state.selected>=state.items.length ||
           !Number.isFinite(state.from) || !Number.isFinite(state.elapsed) || ![0,200,3650].includes(state.duration))return;
+        if(state.weights!==undefined && (!validWeights(state.weights,state.items.length) ||
+           (state.selected>=0 && !state.weights[state.selected])))return;
+        state.weights=weightsFor(state);
         latest=state.seq;
         lastSeen=Date.now();
         watchStatus('观看中',true);
-        const key=JSON.stringify([state.name,state.items,state.from,state.selected,state.duration]);
+        const key=JSON.stringify([state.name,state.items,state.weights,state.from,state.selected,state.duration]);
         if(key!==roundKey){roundKey=key;paintView(state)}
       }catch{}
     });
