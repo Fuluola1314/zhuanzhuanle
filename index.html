@@ -121,8 +121,23 @@ dialog{padding:22px}.result h3{font-size:28px}
 #invite.interrupted{background:#ffb49b}
 #members{height:54px;font-size:17px}
 #members:disabled{opacity:.6}
-#nickname{margin-top:20px;max-width:100%;font-size:14px}
+#nickname{max-width:clamp(145px,24vw,264px);background:#daccff}
 #nicknameText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#leaveRoom{margin-top:20px}
+.invited .hero{cursor:default}
+.invited .intro p{font-size:clamp(14px,1.7vw,17px)}
+@media(max-width:570px){
+  .recordText{display:none}
+  nav .pill[data-action="history"]{width:39px;padding:0}
+  #nickname{width:auto;max-width:calc(89vw - 235px);gap:5px;padding:0 10px}
+  .invited #nickname{max-width:calc(89vw - 140px)}
+}
+@media(max-width:380px){
+  header:has(#nickname:not([hidden])) .brand{font-size:19px;gap:3px}
+  header:has(#nickname:not([hidden])) .brand svg{width:34px}
+  nav:has(#nickname:not([hidden])){gap:6px}
+  #nickname{max-width:calc(89vw - 190px);padding:0 7px}
+}
 #memberSummary{font-size:14px;color:#564a43;margin:-8px 0 14px}
 #memberList{list-style:none;padding:0;margin:0;max-height:42dvh;overflow:auto}
 #memberList li{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px dashed #c4bdb2}
@@ -189,6 +204,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 <header>
 <button class="brand" data-action="home" aria-label="转转乐首页"><span id="logo"></span>转转乐</button>
 <nav>
+<button class="pill" id="nickname" data-action="nickname" aria-haspopup="dialog" hidden><i data-icon="edit"></i><span id="nicknameText"></span></button>
 <button class="pill" data-action="history" aria-label="抽选记录"><i data-icon="history"></i><span class="recordText">抽选记录</span></button>
 <button class="circle" id="sound" data-action="sound"></button>
 <span id="liveStatus" class="liveBadge" hidden>连接中</span>
@@ -237,7 +253,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 <p><span id="badgeIcon"></span><span id="phase">观众席</span></p>
 <strong id="answer">正在连接…</strong>
 </div>
-<button class="pill" id="nickname" hidden aria-haspopup="dialog"><i data-icon="edit"></i><span id="nicknameText"></span>改名</button>
+<button class="pill" id="leaveRoom" data-action="leaveRoom" hidden><i data-icon="back"></i>退出到首页</button>
 </div>
 </section>
 </main>
@@ -471,6 +487,8 @@ function route(){
   if(next!==current)stopSharing();
   current=next;
   $('home').hidden=!!current;
+  $('nickname').hidden=!!current;
+  if(!current)updateNickname();
   $('play').hidden=!current;
   if(current)renderWheel();
   else {busy(false);cards()}
@@ -657,9 +675,52 @@ function seatCode(id){
 function cleanNickname(text){
   return text.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').trim();
 }
-async function viewerSignals(aes,id,name='',version=0){
+const nicknameKey='zhuanzhuanle.nickname';
+let nickname='';
+function loadNickname(){
+  try{
+    const saved=cleanNickname(localStorage.getItem(nicknameKey)||'');
+    nickname=Array.from(saved).length<=12?saved:'';
+  }catch{}
+  updateNickname();
+}
+function updateNickname(){
+  $('nicknameText').textContent=nickname||'设置昵称';
+  $('nickname').title=nickname?'修改昵称 · '+nickname:'设置昵称';
+  $('nickname').setAttribute('aria-label',$('nickname').title);
+}
+function editNickname(){
+  if($('home').hidden)return;
+  show(heading(nickname?'修改昵称':'设置昵称')+
+    '<form id="nickForm"><label for="nickInput">我的昵称<span>最多 12 个字</span></label>'+
+    '<input id="nickInput" maxlength="24" autocomplete="off" placeholder="留空使用临时编号">'+
+    '<p class="error" id="nickError" role="alert"></p>'+
+    '<p class="guide">昵称保存在当前浏览器，进房后会显示在主持人的名单里。请勿填写真实姓名或联系方式。</p>'+
+    '<div class="actions"><button class="primary" type="submit">保存昵称</button></div></form>');
+  const input=$('nickInput');
+  input.value=nickname;
+  input.focus();
+  $('nickForm').onsubmit=event=>{
+    event.preventDefault();
+    const next=cleanNickname(input.value);
+    if(Array.from(next).length>12)return $('nickError').textContent='昵称最多 12 个字';
+    nickname=next;
+    try{
+      if(next)localStorage.setItem(nicknameKey,next);
+      else localStorage.removeItem(nicknameKey);
+    }catch{
+      $('notice').textContent='浏览器无法保存昵称，仅在当前页面生效';
+      $('notice').hidden=false;
+      clearTimeout(noticeTimer);
+      noticeTimer=setTimeout(()=>$('notice').hidden=true,4000);
+    }
+    updateNickname();
+    modal.close();
+  };
+}
+async function viewerSignals(aes,id,name){
   // The original 13-byte payload remains valid for anonymous viewers.
-  const extra=version?[version>>8,version&255,...new TextEncoder().encode(name)]:[];
+  const extra=name?[0,1,...new TextEncoder().encode(name)]:[];
   // Prepare the leave signal ahead of time so pagehide needs no async work.
   return Promise.all([0,1,2].map(async action=>{
     const iv=crypto.getRandomValues(new Uint8Array(12));
@@ -712,7 +773,7 @@ function renderMembers(){
   const offline=sharing && !sharing.client.connected;
   $('memberSummary').textContent=offline?'正在重连，暂时显示上次的名单':
     viewers.length?'共 '+(viewers.length+1)+' 人 · 1 位主持人，'+viewers.length+' 位观众':'目前只有你，邀请好友一起看吧';
-  const host='<li><span class="avatar" style="background:#ffdb55">'+icon('people')+'</span><strong>我</strong><span class="memberRole">主持人</span></li>';
+  const host='<li><span class="avatar" style="background:#ffdb55">'+icon('people')+'</span><strong>'+escapeText(nickname||'我')+'</strong><span class="memberRole">主持人</span></li>';
   const rows=viewers.map(({code,name},i)=>{
     const title=name||'观众 '+code;
     const avatar='<span class="avatar" style="background:'+colors[i%colors.length]+'">'+escapeText(Array.from(title)[0])+'</span>';
@@ -938,8 +999,32 @@ function paintView(state){
   ticket('观众席','转动中…');
   animate({...state,start:performance.now()-elapsed},items.length,false,result);
 }
+function invitationHome(){
+  document.body.classList.add('invited');
+  $('nickname').hidden=false;
+  document.querySelector('[data-action="history"]').hidden=$('sound').hidden=true;
+  document.querySelector('.collection').hidden=true;
+  document.querySelector('.brand').disabled=true;
+  const hero=document.querySelector('.hero'),enter=hero.querySelector('.enter');
+  delete hero.dataset.open;
+  delete enter.dataset.open;
+  hero.querySelector('.intro p').textContent='好友邀请你看转盘，可先在右上角设置昵称';
+  enter.innerHTML='进入房间'+icon('arrow');
+  enter.onclick=()=>{
+    if($('home').hidden)return;
+    try{history.replaceState({watching:true},'')}catch{}
+    watch();
+  };
+}
+function leaveRoom(){
+  history.replaceState(null,'');
+  location.reload();
+}
 function watch(){
   document.title='转转乐 · 观众界面';
+  $('nickname').hidden=true;
+  $('leaveRoom').hidden=!!timedLink;
+  document.body.classList.remove('invited');
   document.body.classList.add('watching');
   document.querySelector('.brand').disabled=true;
   document.querySelector('[data-action="history"]').hidden=$('sound').hidden=true;
@@ -956,7 +1041,6 @@ function watch(){
   let stopped=false, client, timer, latest=0, lastSeen=Date.now(), roundKey='',leaveTopic,leave;
   function ended(){
     stopped=true;
-    $('nickname').hidden=true;
     modal.close();
     clearInterval(timer);
     client?.end(leaveTopic,leave);
@@ -972,48 +1056,10 @@ function watch(){
     const verify=await crypto.subtle.importKey('raw',pub,curve,false,['verify']);
     const topic=await topicFor(pub);
     const id=crypto.getRandomValues(new Uint8Array(12));
-    const fallback='观众 '+seatCode(id);
-    let version=0,name='';
-    let [bye,join,heartbeat]=await viewerSignals(aes,id);
+    const [bye,join,heartbeat]=await viewerSignals(aes,id,nickname);
     if(stopped)return;
     leaveTopic=topic+'/join';
     leave=bye;
-    $('nicknameText').textContent=fallback;
-    $('nickname').hidden=false;
-    $('nickname').onclick=()=>{
-      show(heading('修改昵称')+
-        '<form id="nickForm"><label for="nickInput">本次观看的昵称<span>最多 12 个字</span></label>'+
-        '<input id="nickInput" maxlength="24" autocomplete="off">'+
-        '<p class="error" id="nickError" role="alert"></p>'+
-        '<p class="guide">昵称将显示在主持人的名单里。请勿填写真实姓名或联系方式。留空可恢复临时编号。</p>'+
-        '<div class="actions"><button class="primary" type="submit">保存昵称</button></div></form>');
-      const input=$('nickInput'), form=$('nickForm');
-      input.placeholder=fallback;
-      input.value=name;
-      input.focus();
-      form.onsubmit=async event=>{
-        event.preventDefault();
-        const next=cleanNickname(input.value);
-        if(Array.from(next).length>12)return $('nickError').textContent='昵称最多 12 个字';
-        if(next===name){modal.close();return}
-        const submit=form.querySelector('button');
-        if(submit.disabled)return;
-        submit.disabled=true;
-        try{
-          const signals=await viewerSignals(aes,id,next,version+1);
-          if(stopped || !modal.open || !form.isConnected)return;
-          [leave,join,heartbeat]=signals;
-          name=next;
-          version++;
-          $('nicknameText').textContent=name||fallback;
-          if(client.connected)client.publish(leaveTopic,heartbeat);
-          modal.close();
-        }catch{
-          submit.disabled=false;
-          if(form.isConnected)$('nickError').textContent='昵称保存失败，请重试';
-        }
-      };
-    };
     let lastPing=0;
     client=connect(topic,path=>{
       if(!stopped)path.publish(leaveTopic,join);
@@ -1057,6 +1103,7 @@ function watch(){
   window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 }
 const actions={
+  nickname:editNickname,leaveRoom,
   members,
   invite,screen,copy:copyLink,
   timed,schedule,
@@ -1085,7 +1132,12 @@ window.addEventListener('hashchange',()=>{
   if(watching || /^#(watch|round)-/.test(location.hash))location.reload();
   else route();
 });
-if(watching)watch();
+loadNickname();
+window.addEventListener('storage',event=>{
+  if(!$('home').hidden && !modal.open && (event.key===nicknameKey || !event.key))loadNickname();
+});
+if(timedLink || (watching && history.state?.watching))watch();
+else if(watching)invitationHome();
 else{
   window.addEventListener('pagehide',stopSharing);
   soundButton();
