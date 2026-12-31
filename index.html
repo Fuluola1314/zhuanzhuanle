@@ -165,8 +165,23 @@ dialog{padding:22px}.result h3{font-size:28px}
 #invite{background:var(--lilac);height:54px;padding:0 24px;font-size:17px}
 #invite.live,.liveBadge.online{background:#a2e8c3}
 #invite.interrupted{background:#ffb49b}
-#members{height:54px;font-size:17px}
-#members:disabled{opacity:.6}
+#members,#switchWheel{height:54px;font-size:17px}
+#members:disabled,#switchWheel:disabled{opacity:.6}
+#switchWheel{background:#ffccb5}
+#wheelList{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-height:48dvh;overflow:auto;padding:4px 6px 8px;margin:12px -4px 16px}
+.wheelChoice{background:#fffefa;text-align:left;padding:11px 12px;border-radius:16px;border:2px solid;gap:12px;box-shadow:1px 2px var(--ink)}
+.wheelChoice:enabled:hover{background:#fff1bc}
+.wheelChoice[aria-current]{background:#d9f4dd;box-shadow:none}
+.wheelChoice .drawing{width:42px;height:42px}
+.wheelChoice .label{min-width:0;flex:1}
+.wheelChoice strong{display:block;overflow-wrap:anywhere;line-height:1.4}
+.wheelChoice small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;color:#635550;margin-top:3px}
+.wheelChoice .activeWheel{color:#165f42;font-size:13px;flex:none}
+#newInRoom{width:100%}
+@media(max-width:880px){
+  .spinRow{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,440px)}
+  #spin,#invite,#members,#switchWheel{width:100%;height:48px;padding:0 6px;gap:5px;letter-spacing:0;font-size:16px}
+}
 #nickname{max-width:clamp(145px,24vw,264px);background:#daccff}
 #nicknameText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #leaveRoom{margin-top:20px}
@@ -221,9 +236,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 .watching .brand:hover svg{transform:none}
 .watching:fullscreen{background:var(--paper);overflow:auto}
 @media(max-width:680px){
-  .spinRow{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,390px)}
-  #spin,#invite,#members{height:48px;padding:0 6px;gap:5px;letter-spacing:0;font-size:16px}
-  #spin{width:100%;grid-column:1/-1}
+  .spinRow{width:min(100%,390px)}
   .watching .stage{display:flex;min-height:0;padding:18px 14px 26px;gap:16px;margin-bottom:24px}
   .board{width:100%}
   .board h2{font-size:24px;margin-bottom:16px}
@@ -236,7 +249,7 @@ dialog{padding:22px}.result h3{font-size:28px}
   .watching nav{gap:7px}
 }
 @media(max-width:380px){
-  #spin,#invite,#members{font-size:14px}
+  #spin,#invite,#members,#switchWheel{font-size:14px}
   .watching .brand{font-size:19px;gap:3px}
   .watching .brand svg{width:34px}
   .watching .wrap{width:93%}
@@ -288,6 +301,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 <button class="spinner" id="wheel" data-action="spin" aria-label="点击转盘开始抽选"></button>
 <div class="spinRow">
 <button class="primary" id="spin" data-action="spin"></button>
+<button class="pill" id="switchWheel" data-action="chooseWheel" aria-haspopup="dialog"><i data-icon="swap"></i>更换转盘</button>
 <button class="pill" id="invite" data-action="invite"><i data-icon="eye"></i><span id="inviteText">观众界面</span></button>
 <button class="pill" id="members" data-action="members" aria-haspopup="dialog"><i data-icon="people"></i>房间人员</button>
 </div>
@@ -318,6 +332,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 const $ = id => document.getElementById(id);
 const ink = '#24221f', white = '#fffdf5';
 const paths = {
+  swap:'M3 7h17l-4-4m4 4-4 4M21 17H4l4 4m-4-4 4-4',
   people:'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 20v-1a7 5 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 3q4 1 4 5',
   eye:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
@@ -574,6 +589,7 @@ function renderWheel(){
 }
 function busy(value) {
   $('spin').disabled=$('wheel').disabled=value;
+  $('switchWheel').disabled=value;
   $('members').disabled=value;
   $('invite').disabled=value;
   document.querySelector('[data-action="edit"]').disabled=value;
@@ -603,6 +619,37 @@ function go(id=''){
     route();
   }else if(id && location.hash!=='#'+id)location.hash=id;
   else route();
+}
+function chooseWheel(){
+  if(!current || watching || $('switchWheel').disabled)return;
+  const list=data.wheels.map(w=>{
+    const selected=w===current;
+    return `<button class="wheelChoice" data-wheel="${escapeText(w.id)}" ${selected?'aria-current="true" disabled':''}>
+      ${svg(drawings[w.id] || drawings.custom)}
+      <span class="label"><strong>${escapeText(w.name)}</strong>
+      <small>${w.items.length} 项 · ${escapeText(w.items.slice(0,3).join('、'))}</small></span>
+      ${selected?'<span class="activeWheel">当前</span>':icon('arrow')}
+    </button>`;
+  }).join('');
+  show(heading('更换转盘')+
+    (sharing?'<p class="guide">选择后，所有观众会同步切换。房间和邀请链接保持不变。</p>':'')+
+    '<div id="wheelList">'+list+'</div>'+
+    '<button class="pill new" id="newInRoom">'+icon('plus')+'新建转盘</button>');
+  $('wheelList').onclick=event=>{
+    const button=event.target.closest('button[data-wheel]');
+    if(button && !button.disabled)switchWheel(button.dataset.wheel);
+  };
+  $('newInRoom').onclick=()=>editor(null,true);
+}
+function switchWheel(id){
+  const next=data.wheels.find(w=>w.id===id);
+  if(!next || !current || next===current || watching || scheduled || $('switchWheel').disabled)return;
+  // Only an explicit host choice carries an active room to another wheel.
+  history.replaceState(null,'','#'+id);
+  current=next;
+  modal.close();
+  $('playOdds').open=false;
+  renderWheel();
 }
 function spin(plan=null){
   if(!current || ($('spin').disabled && !plan) || watching)return;
@@ -662,7 +709,7 @@ function show(html){
   if(!modal.open)modal.showModal();
   modal.scrollTop=0;
 }
-function editor(w){
+function editor(w,switchAfterCreate=false){
   show(heading(w?'编辑转盘':'新建转盘')+`
     <form id="editor">
       <label for="name">转盘名称</label>
@@ -683,7 +730,7 @@ function editor(w){
       <p role="alert" class="error" id="error"></p>
       <div class="actions">
       ${w && w.id!=='lucky'?'<button type="button" class="danger" data-action="delete">删除转盘</button>':''}
-      <button class="primary" type="submit">${w?'保存修改':'创建并进入'}</button></div>
+      <button class="primary" type="submit">${w?'保存修改':switchAfterCreate?'创建并切换':'创建并进入'}</button></div>
     </form>`);
   $('name').value=w?.name||'';
   const rows=$('optionRows');
@@ -775,7 +822,8 @@ function editor(w){
     if(w)Object.assign(w,{name,items,weights});
     else data.wheels.splice(1,0,{id,name,items,weights});
     save();
-    go(id);
+    if(switchAfterCreate)switchWheel(id);
+    else go(id);
   };
 }
 function records(){
@@ -987,7 +1035,7 @@ function inviteStatus(failed=false){
   updateCount();
   $('invite').classList.toggle('live',!!sharing);
   $('invite').classList.toggle('interrupted',failed);
-  if($('shareStatus'))$('shareStatus').textContent=failed?'正在连接同步服务，请稍候…':'链接持有者可观看本轮转盘。请保持此页打开，返回首页即结束分享。';
+  if($('shareStatus'))$('shareStatus').textContent=failed?'正在连接同步服务，请稍候…':'更换转盘后，持有链接的好友也能看到新转盘。返回首页即结束分享。';
 }
 async function publish(){
   const room=sharing;
@@ -1354,6 +1402,7 @@ function watch(){
   window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 }
 const actions={
+  chooseWheel,
   joinRoom,
   nickname:editNickname,leaveRoom,
   members,
