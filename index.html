@@ -93,6 +93,7 @@ dialog:has(#editor){width:min(510px,94%)}
 .editTools,.optionLine,.oddsLine{display:flex;align-items:center;gap:8px}
 .editTools{justify-content:space-between;margin:16px 0 8px}
 .editTools button{font-size:14px;color:#563c99;min-height:34px}
+#optionCount{font-size:13px;color:#63479a;font-weight:600;margin-left:5px;font-variant-numeric:tabular-nums}
 .editNote{color:#645950;font-size:13px;line-height:1.6}
 .optionLine{display:grid;grid-template-columns:minmax(0,1fr) 80px 68px 32px;margin:8px 0}
 .optionLine input{padding:8px;min-width:0;height:42px;border-radius:10px}
@@ -102,7 +103,8 @@ dialog:has(#editor){width:min(510px,94%)}
 .optionLine output{font-weight:bold}
 .optionLine button{height:38px;color:#8e3a30}
 .optionLine button:disabled{opacity:.25}
-.optionHead{font-size:14px;font-weight:bold;margin-top:12px}
+.optionHead{font-size:14px;font-weight:bold;margin-top:12px;position:sticky;top:0;background:var(--paper);padding:6px 0;z-index:1}
+#optionRows input{scroll-margin-top:42px}
 #addOption{width:100%;height:40px;border:2px dashed #94846e;border-radius:12px;font-size:15px}
 #addOption:disabled{opacity:.5}
 .odds{width:min(100%,390px);font-size:14px}
@@ -434,6 +436,7 @@ const drawings = {
 $('logo').innerHTML=svg(flower());
 $('heroArt').innerHTML=banner();
 document.querySelectorAll('[data-icon]').forEach(node=>node.outerHTML=icon(node.dataset.icon));
+const maxOptions=24;
 const defaults = [
   {id:'lucky', name:'幸运转盘', items:['一等奖','再来一次','二等奖','幸运奖','三等奖','小惊喜']},
   {id:'meal', name:'今天吃什么', items:['火锅','烤肉','拉面','汉堡','饺子','麻辣烫','寿司','家常菜']},
@@ -528,7 +531,7 @@ function wheelColors(n){
 }
 function showOdds(id,items,weights){
   const box=$(id),total=totalWeight(weights),palette=wheelColors(items.length);
-  box.hidden=weights.every(w=>w===weights[0]);
+  box.hidden=items.length<=12 && weights.every(w=>w===weights[0]);
   box.querySelector('.oddsList').innerHTML=items.map((item,i)=>
     `<div class="oddsLine"><i style="background:${palette[i]}"></i><span>${i+1}. ${escapeText(item)}</span><b>${escapeText(probability(weights[i],total))}</b></div>`).join('');
 }
@@ -539,8 +542,11 @@ function wheelMarkup(items,weights){
     if(span<6)return '';
     if(span<13)item=String(i+1);
     const length=Array.from(item).length;
-    const size=Math.min(30,132/length,span*1.5);
-    return `<text transform="rotate(${mid-90})" x="${span<13?163:136}" y="0" font-size="${size}" text-anchor="middle" dominant-baseline="central" fill="${ink}" stroke="none" font-weight="bold">${escapeText(item)}</text>`;
+    const x=span<13?163:span<24?145:136;
+    // Leave room for the label at the narrow end of each slice.
+    const slope=Math.tan(Math.min(90,span)*Math.PI/360);
+    const size=Math.min(30,132/length,span*1.5,(2*x*slope-4)/(1+length*slope));
+    return `<text transform="rotate(${mid-90})" x="${x}" y="0" font-size="${size}" text-anchor="middle" dominant-baseline="central" fill="${ink}" stroke="none" font-weight="bold">${escapeText(item)}</text>`;
   }).join('');
   return svg(`
     ${circle(250,ink,3,6,5)}
@@ -559,7 +565,8 @@ function renderWheel(){
   $('wheel').innerHTML=wheelMarkup(current.items,current.weights);
   showOdds('playOdds',current.items,current.weights);
   $('wheelName').textContent=current.name;
-  $('hint').textContent='共 '+current.items.length+' 个选项，'+($('playOdds').hidden?'抽中概率相同':'按权重抽选');
+  const equal=current.weights.every(w=>w===current.weights[0]);
+  $('hint').textContent='共 '+current.items.length+' 个选项，'+(equal?'抽中概率相同':'按权重抽选');
   angle=0;
   round={from:0,selected:-1,duration:0};
   publish();
@@ -660,7 +667,7 @@ function editor(w){
     <form id="editor">
       <label for="name">转盘名称</label>
       <input id="name" maxlength="16" autocomplete="off" placeholder="例如，今晚看什么" required>
-      <div class="editTools"><strong>转盘选项</strong><button type="button" id="bulk">批量编辑</button>
+      <div class="editTools"><strong>转盘选项<span id="optionCount" role="status"></span></strong><button type="button" id="bulk">批量编辑</button>
       <button type="button" id="resetWeights">恢复等权</button></div>
       <div id="weightEditor">
         <p class="editNote">权重填 0–999 的整数，越大越容易抽中。填 0 暂停抽取该项。</p>
@@ -669,7 +676,7 @@ function editor(w){
         <button type="button" id="addOption">${icon('plus')}添加选项</button>
       </div>
       <div id="bulkEditor" hidden>
-        <label for="options">每行一个选项<span>共 2–12 个，每项最多 8 个字</span></label>
+        <label for="options">每行一个选项<span>共 2–${maxOptions} 个，每项最多 8 个字</span></label>
         <textarea id="options" placeholder="喜剧片&#10;科幻片&#10;纪录片"></textarea>
         <p class="editNote">同名选项保留原权重，新增或改名的选项权重为 1。</p>
       </div>
@@ -697,7 +704,8 @@ function editor(w){
       remove.disabled=list.length<=2;
       remove.setAttribute('aria-label','移除'+label);
     });
-    $('addOption').disabled=list.length>=12;
+    $('addOption').disabled=list.length>=maxOptions;
+    $('optionCount').textContent=list.length+'/'+maxOptions;
     $('error').textContent='';
   }
   function add(item='',weight=1){
@@ -732,14 +740,20 @@ function editor(w){
     return $('options').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
       .map(item=>({item,weight:previous.get(item)??1}));
   }
+  $('options').oninput=()=>{
+    const count=readBulk().length;
+    $('optionCount').textContent=count+'/'+maxOptions;
+    $('error').textContent=count>maxOptions?'最多 '+maxOptions+' 个选项':'';
+  };
   $('bulk').onclick=()=>{
     if($('bulkEditor').hidden){
       $('options').value=readRows().map(x=>x.item).join('\n');
       bulkMode(true);
+      $('options').oninput();
       $('options').focus();
     }else{
       const list=readBulk();
-      if(list.length>12)return $('error').textContent='最多 12 个选项';
+      if(list.length>maxOptions)return $('error').textContent='最多 '+maxOptions+' 个选项';
       rows.replaceChildren();
       list.forEach(x=>add(x.item,x.weight));
       while(rows.childElementCount<2)add();
@@ -753,7 +767,7 @@ function editor(w){
     const list=$('bulkEditor').hidden?readRows():readBulk();
     const name=$('name').value.trim(),items=list.map(x=>x.item),weights=list.map(x=>x.weight);
     if(!name)return $('error').textContent='请输入转盘名称';
-    if(items.length<2 || items.length>12 || items.some(s=>!s))return $('error').textContent='请填写 2 到 12 个非空选项';
+    if(items.length<2 || items.length>maxOptions || items.some(s=>!s))return $('error').textContent='请填写 2 到 '+maxOptions+' 个非空选项';
     if(items.some(s=>Array.from(s).length>8))return $('error').textContent='每个选项最多 8 个字';
     if(new Set(items).size!==items.length)return $('error').textContent='选项有重复，请修改后再保存';
     if(!validWeights(weights,items.length))return $('error').textContent='权重需为 0–999 的整数，至少一项大于 0';
@@ -1120,7 +1134,7 @@ function schedule(){
 function readRound(hash){
     if(hash.length>4096 || !/^#round-[\w-]+$/.test(hash))throw Error();
     const {name,items,weights,selected,from,at}=JSON.parse(new TextDecoder().decode(decode(hash.slice(7))));
-    if(typeof name!=='string'||name.length>32||!Array.isArray(items)||items.length<2||items.length>12||
+    if(typeof name!=='string'||name.length>32||!Array.isArray(items)||items.length<2||items.length>maxOptions||
        !items.every(x=>typeof x==='string'&&x.length<=32)||!Number.isInteger(selected)||selected<0||selected>=items.length||
        !Number.isFinite(from)||from<0||from>=360||!Number.isSafeInteger(at)||at>Date.now()+300000)throw Error();
     if(weights!==undefined && (!validWeights(weights,items.length) || !weights[selected]))throw Error();
@@ -1307,7 +1321,7 @@ function watch(){
         if(stopped)return;
         if(state.end){ended();return}
         if(!Number.isSafeInteger(state.seq) || state.seq<=latest)return;
-        if(!Array.isArray(state.items) || state.items.length<2 || state.items.length>12 ||
+        if(!Array.isArray(state.items) || state.items.length<2 || state.items.length>maxOptions ||
           !state.items.every(item=>typeof item==='string' && item.length<=32) ||
           typeof state.name!=='string' || state.name.length>32 ||
           !Number.isInteger(state.selected) || state.selected < -1 || state.selected>=state.items.length ||
