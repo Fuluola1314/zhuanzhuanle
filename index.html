@@ -35,6 +35,17 @@ h1 svg{position:absolute;width:119%;left:-3%;bottom:-.08em;z-index:-1;overflow:v
 .primary{color:white;background:var(--ink);border-radius:40px;padding:0 30px;height:54px;font-size:18px;font-weight:700;letter-spacing:1px;gap:14px}
 .enter{font-size:21px;height:62px;padding:0 34px;gap:24px;box-shadow:2px 3px 0 #fff8df}
 .enter .ico{transition:transform .18s}
+.homeActions{display:flex;align-items:center;gap:16px}
+#joinRoom{height:62px;padding:0 24px;font-size:20px;background:#a2e8c3}
+.homeActions button{white-space:nowrap}
+#joinForm .guide{font-size:14px;overflow-wrap:anywhere}
+#joinForm input{margin-bottom:8px}
+#joinError{margin:0 0 12px}
+#joinError:empty{display:none}
+@media(min-width:681px) and (max-width:1100px){
+  .homeActions{gap:10px}
+  .homeActions .enter,#joinRoom{height:52px;font-size:clamp(15px,1.9vw,18px);padding:0 clamp(12px,1.7vw,18px);gap:7px}
+}
 .art{position:absolute;z-index:-1;right:1%;width:53%;height:100%;overflow:visible}
 .collection{margin:49px 0 60px}
 .sectionTitle,.toolbar,.dialogHead{display:flex;align-items:center;justify-content:space-between;gap:14px}
@@ -107,6 +118,8 @@ header{height:88px}.hero{height:302px}.intro{margin-left:5.7%}.intro p{margin:18
 .intro{margin:-1px 0 0;text-align:center}h1{font-size:clamp(35px,10.7vw,46px);margin:auto}
 .intro p{margin:14px 0 19px;font-size:15px;letter-spacing:.015em}
 .enter{height:48px;font-size:17px;padding:0 29px;gap:18px}
+.homeActions{justify-content:center;gap:10px}
+.homeActions .enter:not(:only-child),#joinRoom{height:48px;font-size:clamp(14px,4vw,17px);padding:0 clamp(9px,3vw,18px);gap:6px}
 .collection{margin:32px 0 36px}.grid{grid-template-columns:1fr;margin-top:18px;gap:16px}
 h2,.toolbar h2{font-size:21px;gap:5px}.bolt{width:25px;height:29px}
 .card{min-height:100px;padding:11px 20px;border-radius:19px;gap:18px;box-shadow:2px 3px var(--ink)}
@@ -217,7 +230,10 @@ dialog{padding:22px}.result h3{font-size:28px}
 <div class="intro">
 <h1>幸运转盘<svg viewBox="0 0 360 100" aria-hidden="true"><path d="M4 94Q133 72 302 88Q315 93 298 96Q149 90 8 102Z" fill="#fffdf1"/><path d="m310 18 8-21m7 33 23-13m-20 29 21 3" fill="none" stroke="#252320" stroke-width="6" stroke-linecap="round"/></svg></h1>
 <p>选择困难？让转盘帮你做决定！</p>
+<div class="homeActions">
 <button class="primary enter" data-open="lucky">进入转盘<i data-icon="arrow"></i></button>
+<button class="pill" id="joinRoom" data-action="joinRoom" aria-haspopup="dialog"><i data-icon="people"></i>加入房间</button>
+</div>
 </div>
 <svg class="art" id="heroArt" viewBox="0 0 560 390" aria-hidden="true"></svg>
 </div>
@@ -597,8 +613,9 @@ function confirmAction(title,message,accept){
   $('yes').onclick=accept;
 }
 // 观众只接收当前画面。主持人的写入凭据、历史及其他转盘从不进入快照。
-const timedLink=location.hash.startsWith('#round-');
-const watching=timedLink || /^#watch-([\w-]{43})\.([\w-]{87})$/.exec(location.hash);
+const watchPattern=/^#watch-([\w-]{43})\.([\w-]{87})$/;
+let timedLink=location.hash.startsWith('#round-');
+let watching=timedLink || watchPattern.exec(location.hash);
 let sharing=null, revision=0;
 let countdown,scheduled=null;
 const timedButton=location.protocol==='https:'||location.protocol==='http:'?
@@ -936,13 +953,17 @@ function schedule(){
   timedPanel();
   countdown=setInterval(updateCountdown,200);
 }
-function viewTimed(){
-  try{
-    if(location.hash.length>4096)throw Error();
-    const {name,items,selected,from,at}=JSON.parse(new TextDecoder().decode(decode(location.hash.slice(7))));
+function readRound(hash){
+    if(hash.length>4096 || !/^#round-[\w-]+$/.test(hash))throw Error();
+    const {name,items,selected,from,at}=JSON.parse(new TextDecoder().decode(decode(hash.slice(7))));
     if(typeof name!=='string'||name.length>32||!Array.isArray(items)||items.length<2||items.length>12||
        !items.every(x=>typeof x==='string'&&x.length<=32)||!Number.isInteger(selected)||selected<0||selected>=items.length||
        !Number.isFinite(from)||from<0||from>=360||!Number.isSafeInteger(at)||at>Date.now()+300000)throw Error();
+    return {name,items,selected,from,at};
+}
+function viewTimed(){
+  try{
+    const {name,items,selected,from,at}=readRound(location.hash);
     $('showName').textContent=name;
     $('bigWheel').innerHTML=wheelMarkup(items);
     $('disc').style.transform='rotate('+from+'deg)';
@@ -999,6 +1020,46 @@ function paintView(state){
   ticket('观众席','转动中…');
   animate({...state,start:performance.now()-elapsed},items.length,false,result);
 }
+function joinRoom(){
+  show(heading('加入房间')+
+    '<form id="joinForm"><label for="roomLink">好友的邀请链接</label>'+
+    '<input id="roomLink" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" enterkeyhint="go" placeholder="粘贴完整的观众链接" aria-describedby="joinError">'+
+    '<p class="error" id="joinError" role="alert"></p>'+
+    '<p class="guide">支持实时观看和单轮定时分享。实时观看将使用'+
+    (nickname?'昵称「<bdi>'+escapeText(nickname)+'</bdi>」':'临时编号')+'。</p>'+
+    '<div class="actions"><button class="primary" type="submit">加入房间'+icon('arrow')+'</button></div></form>');
+  const field=$('roomLink'),error=$('joinError');
+  field.focus();
+  field.oninput=()=>{error.textContent='';field.removeAttribute('aria-invalid')};
+  $('joinForm').onsubmit=event=>{
+    event.preventDefault();
+    const text=field.value.trim();
+    let hash,live;
+    try{
+      if(text.startsWith('#'))hash=text;
+      else{
+        const url=new URL(text);
+        if(!['http:','https:'].includes(url.protocol))throw Error();
+        hash=url.hash;
+      }
+      live=watchPattern.exec(hash);
+      if(!live)readRound(hash);
+    }catch{
+      field.setAttribute('aria-invalid','true');
+      error.textContent=text?'邀请链接无效，请复制包含 #watch- 或 #round- 的完整链接。':'请先粘贴好友发来的邀请链接。';
+      field.focus();
+      return;
+    }
+    // Only use the invitation fragment. Never navigate to a pasted website.
+    history.pushState({watching:true,fromHome:true},'',hash);
+    timedLink=!live;
+    watching=live||timedLink;
+    field.value='';
+    modal.close();
+    watch();
+    window.scrollTo(0,0);
+  };
+}
 function invitationHome(){
   document.body.classList.add('invited');
   $('nickname').hidden=false;
@@ -1006,6 +1067,7 @@ function invitationHome(){
   document.querySelector('.collection').hidden=true;
   document.querySelector('.brand').disabled=true;
   const hero=document.querySelector('.hero'),enter=hero.querySelector('.enter');
+  $('joinRoom').hidden=true;
   delete hero.dataset.open;
   delete enter.dataset.open;
   hero.querySelector('.intro p').textContent='好友邀请你看转盘，可先在右上角设置昵称';
@@ -1017,13 +1079,16 @@ function invitationHome(){
   };
 }
 function leaveRoom(){
-  history.replaceState(null,'');
+  if(history.state?.fromHome)history.replaceState(null,'',location.href.split('#')[0]);
+  else history.replaceState(null,'');
   location.reload();
 }
 function watch(){
   document.title='转转乐 · 观众界面';
+  // A previously played wheel also contains #disc. Keep only the viewer's disc.
+  $('wheel').replaceChildren();
   $('nickname').hidden=true;
-  $('leaveRoom').hidden=!!timedLink;
+  $('leaveRoom').hidden=!!timedLink && !history.state?.fromHome;
   document.body.classList.remove('invited');
   document.body.classList.add('watching');
   document.querySelector('.brand').disabled=true;
@@ -1103,6 +1168,7 @@ function watch(){
   window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 }
 const actions={
+  joinRoom,
   nickname:editNickname,leaveRoom,
   members,
   invite,screen,copy:copyLink,
