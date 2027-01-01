@@ -360,6 +360,49 @@ body:not(.invited) .intro p{margin:16px 0 22px}
   #roundTitle{padding:6px 10px}
   #nextRound{width:100%}
 }
+#propLobby{max-width:790px;margin:0 auto 44px;background:#fffefa;border:var(--line);border-radius:26px;box-shadow:var(--lift);overflow:hidden}
+.lobbyIntro{display:flex;align-items:center;gap:30px;padding:26px;background:#ffea98;border-bottom:var(--line)}
+.lobbyIntro h2{margin-bottom:9px}
+.lobbyIntro p{font-size:15px;line-height:1.7}
+.lobbyDeck{display:flex;align-items:center;justify-content:center;flex:none;width:172px;height:102px}
+.lobbyDeck b{border:3px solid;border-radius:13px;width:64px;height:84px;display:grid;place-items:center;box-shadow:2px 3px var(--ink);font-size:28px;flex:none;background:#bcebd6;transform:translateY(6px) rotate(-14deg)}
+.lobbyDeck b:nth-child(2){background:#daccff;transform:translateY(-7px);margin:0 -11px;z-index:1}
+.lobbyDeck b:last-child{background:#ffb59d;transform:translateY(6px) rotate(18deg)}
+.lobbyBody{padding:24px 30px;text-align:center}
+.lobbySummary,#lobbySeats li{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left}
+.lobbySummary strong{font-size:20px}
+#readyCount{font-weight:bold;font-size:14px}
+#lobbySeats{list-style:none;padding:0;margin:14px 0 20px}
+#lobbySeats li{padding:12px 0;border-top:1px dashed #b9b1a6}
+#lobbySeats li:last-child{border-bottom:1px dashed #b9b1a6}
+#lobbySeats b{display:grid;place-items:center;border:2px solid;border-radius:50%;width:40px;height:40px;flex:none;background:#daccff}
+#lobbySeats div{flex:1;min-width:0;overflow-wrap:anywhere}
+#lobbySeats small{display:block;font-size:14px;margin-top:3px;color:#675f57}
+#lobbySeats span{font-size:14px;font-weight:bold;padding:6px 12px;border-radius:18px;background:#f3ede4;flex:none}
+#lobbySeats .ready{background:#bcebd6}
+#propLobby .primary{margin-top:16px;width:min(330px,100%)}
+#propLobby button:disabled{opacity:.55}
+#toggleReady.ready{background:#efe6ff;color:var(--ink);border:2px solid}
+.handBox{width:100%;border:2px solid;border-radius:16px;background:#fffefa;padding:10px 8px;display:grid;gap:8px}
+.handHead,.handCards{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:14px}
+.handHead span{font-size:13px;color:#614b85}
+.handCards span{flex:1;white-space:nowrap;font-size:13px;padding:7px 0;border-radius:9px;font-weight:bold;background:#ffdf86}
+.handCards span[data-type="skip"]{background:#ffcfb8}
+.handCards span[data-type="equal"]{background:#bcebd6}
+.handCards span.absent{background:#f3f0ec;color:#796f66}
+#arena .arenaBtns #useProp{height:40px}
+#propChoices .stock{margin-left:auto;font-weight:bold;white-space:nowrap}
+@media(max-width:590px){
+  .lobbyIntro{flex-direction:column;gap:4px;padding:15px 16px 18px;text-align:center}
+  .lobbyIntro h2{font-size:23px;justify-content:center}
+  .lobbyIntro p{font-size:14px}
+  .lobbyDeck{transform:scale(.78);height:91px}
+  .lobbyBody{padding:16px 15px 20px}
+  #lobbySeats li{gap:8px}
+  #lobbySeats span{padding:5px 9px}
+  .lobbySummary strong{font-size:17px}
+  .handCards span{font-size:12px}
+}
 </style>
 </head>
 <body>
@@ -442,6 +485,21 @@ body:not(.invited) .intro p{margin:16px 0 22px}
     </div>
   </div>
   <p id="arenaNote" role="status"></p>
+  <section id="propLobby" hidden aria-label="准备大厅">
+    <div class="lobbyIntro">
+      <div class="lobbyDeck" aria-hidden="true"><b>×2</b><b>−1</b><b>＝</b></div>
+      <div><h2>准备大厅</h2>
+      <p>开局每人 3 张牌，第二轮起每轮抽 1 张，手牌上限 7 张。</p>
+      <p>每轮转一次，转动前最多用一张卡。</p></div>
+    </div>
+    <div class="lobbyBody">
+      <div class="lobbySummary"><strong>玩家名单</strong><span id="readyCount" role="status"></span></div>
+      <ul id="lobbySeats"></ul>
+      <p id="lobbyHint" class="guide"></p>
+      <button class="primary" id="startGame" hidden>开始游戏</button>
+      <button class="primary" id="toggleReady" hidden>我已准备</button>
+    </div>
+  </section>
   <div id="roundBar" hidden>
     <strong id="roundTitle"></strong><span id="roundProgress" role="status"></span>
     <button id="nextRound" class="primary" hidden>开始下一轮</button>
@@ -1446,8 +1504,8 @@ let arena=null;
 function arenaPick(invite,room=null,props=invite?.[0].startsWith('#props-')||false){
   const first=room?room.local:null;
   const title=room?'更换我的转盘':(invite?'加入':'')+(props?'道具模式':'多人模式');
-  const hint=room?'只有你的转盘会改变。':(invite?'选择你的转盘加入房间。':'选择你的转盘创建房间，再邀请好友。')+
-    (props?'每轮每人转一次，转动前可用一张道具卡。全场可看转盘和结果。':'每人控制一个转盘，全场都能看到你选中的内容和结果。');
+  const hint=room?'只有你的转盘会改变。':props?'选择自己的转盘进入准备大厅。房主开局时每人发 3 张牌，所有人都能看到转盘内容和结果。':(invite?'选择你的转盘加入房间。':'选择你的转盘创建房间，再邀请好友。')+
+    '每人控制一个转盘，全场都能看到你选中的内容和结果。';
   const choices=data.wheels.map((w,i)=>
     '<button class="wheelChoice" data-pick="'+i+'" '+(w===first?'disabled aria-current="true"':'')+'>'+
     svg(drawings[w.id]||drawings.custom)+'<span class="label"><strong>'+escapeText(w.name)+'</strong><small>'+
@@ -1508,11 +1566,62 @@ function roundProgress(players){
   const finished=active.filter(s=>s.selected>=0 && !s.duration).length;
   return {finished,total:active.length,complete:!!active.length && finished===active.length};
 }
-function startNextRound(r){
-  if(!r.props || !r.host || !r.online || r.closed || !roundProgress([...r.players.values()]).complete)return;
-  r.roundNo++;
-  r.locked=false;
+const handLimit=7;
+const openingHand=['double','skip','equal'];
+function dealHand(s,initial=false){
+  if(initial || s.waiting){
+    s.hand=[...openingHand];
+    s.deal='opening';
+  }else if(s.hand.length>=handLimit){
+    s.deal='full';
+  }else{
+    const types=Object.keys(propTypes);
+    const type=types[Math.floor(Math.random()*types.length)];
+    s.hand.push(type);
+    s.deal=type;
+  }
+}
+function startPropGame(r){
+  if(!r.props || !r.host || !r.online || r.closed || r.roundNo!==0)return;
+  r.roundNo=1;
   for(const s of r.players.values()){
+    dealHand(s,true);
+    s.turn++;
+  }
+  arenaPublish(r);
+}
+// Only the intended player page can open its hand in the shared snapshot.
+const handAlgorithm={name:'RSA-OAEP',hash:'SHA-256'};
+async function setupHandKeys(r){
+  const keys=await crypto.subtle.generateKey({...handAlgorithm,modulusLength:2048,
+    publicExponent:new Uint8Array([1,0,1])},false,['encrypt','decrypt']);
+  r.handKey=keys.privateKey;
+  r.handPublic=encode(await crypto.subtle.exportKey('spki',keys.publicKey));
+}
+function sealHand(s){
+  const value=JSON.stringify([s.hand,s.deal]);
+  if(s.sealed?.value!==value){
+    const sealed=crypto.subtle.encrypt({name:'RSA-OAEP'},s.recipient,new TextEncoder().encode(value)).then(encode);
+    s.sealed={value,sealed};
+  }
+  return s.sealed.sealed;
+}
+async function readHand(r,me){
+  if(!me || me.waiting || !me.pocket)return;
+  if(r.pocket!==me.pocket){
+    const bytes=await crypto.subtle.decrypt({name:'RSA-OAEP'},r.handKey,decode(me.pocket));
+    const [hand,deal]=JSON.parse(new TextDecoder().decode(bytes));
+    if(!Array.isArray(hand) || hand.length>handLimit || !hand.every(c=>Object.hasOwn(propTypes,c)))throw Error();
+    r.pocket=me.pocket;
+    r.myHand={hand,deal};
+  }
+  Object.assign(me,r.myHand);
+}
+function startNextRound(r){
+  if(!r.props || !r.host || !r.online || r.closed || !r.roundNo || !roundProgress([...r.players.values()]).complete)return;
+  r.roundNo++;
+  for(const s of r.players.values()){
+    dealHand(s);
     Object.assign(s,{waiting:false,prop:null,selected:-1,from:0,turn:s.turn+1});
   }
   arenaPublish(r);
@@ -1520,20 +1629,29 @@ function startNextRound(r){
 
 function arenaSeat(r,key,name,wheel){
   const number=++r.next;
-  return {key,number,name:name||'玩家 '+number,wheel,waiting:r.props && r.locked,prop:null,turn:0,from:0,selected:-1,duration:0};
+  return {key,number,name:name||'玩家 '+number,wheel,waiting:r.props && r.roundNo>0,hand:[],ready:r.host && key===r.key,prop:null,turn:0,from:0,selected:-1,duration:0};
 }
 function arenaMove(r,seat,action,wheel,prop){
   if(!seat || seat.duration || seat.waiting || r.closed)return;
+  if(r.props && !r.roundNo){
+    if(action!=='ready' || seat.key===r.key)return;
+    seat.ready=!seat.ready;
+    seat.turn++;
+    arenaPublish(r);
+    return;
+  }
   if(r.props && (seat.selected>=0 || (seat.prop && action!=='spin')))return;
   if(action==='card'){
     if(!r.props || !allowedProp(seat.wheel,prop))return;
+    const idx=seat.hand.indexOf(prop.type);
+    if(idx<0)return;
+    seat.hand.splice(idx,1);
     seat.prop={type:prop.type,index:prop.type==='equal'?null:prop.index};
   }else if(action==='change'){
     const clean=cleanArenaWheel(wheel);
     if(!clean)return;
     Object.assign(seat,{wheel:clean,selected:-1,from:0});
   }else if(action==='spin'){
-    if(r.props)r.locked=true;
     const {weights}=roundWheel(seat);
     seat.selected=pickIndex(weights);
     seat.duration=3650;
@@ -1578,7 +1696,13 @@ async function arenaReceive(r,payload){
     if(player){
       const wheel=cleanArenaWheel(msg.wheel);
       if(!wheel || r.players.size>=12)return;
-      list.set(key,arenaSeat(r,key,name,wheel));
+      let recipient;
+      if(r.props){
+        if(typeof msg.handPublic!=='string' || msg.handPublic.length>500)return;
+        recipient=await crypto.subtle.importKey('spki',decode(msg.handPublic),handAlgorithm,false,['encrypt']);
+        if(r.closed || r.seen.get(key)!==msg.seq || r.players.size>=12 || recipient.algorithm.modulusLength!==2048)return;
+      }
+      list.set(key,{...arenaSeat(r,key,name,wheel),recipient});
     }else{
       if(list.size>=100)return;
       list.set(key,{name:name||'观众 '+seatCode(decode(key).slice(1))});
@@ -1600,19 +1724,26 @@ async function arenaSend(r,action,extra={}){
 }
 function arenaJoin(r){
   if(!r.host && r.client?.connected && !r.closed){
-    arenaSend(r,'join',{name:r.nickname,wheel:r.local?arenaWheel(r.local):undefined});
+    arenaSend(r,'join',{name:r.nickname,handPublic:r.handPublic,wheel:r.local?arenaWheel(r.local):undefined});
   }
 }
 async function arenaPublish(r){
   if(r.closed)return;
   const players=Array.from(r.players.values(),s=>({
     key:s.key,number:s.number,name:s.name,wheel:s.wheel,turn:s.turn,selected:s.selected,from:s.from,
-    ...(r.props?{waiting:s.waiting,prop:s.prop}:{}),
+    ...(r.props?{waiting:s.waiting,prop:s.prop,ready:s.ready,cardCount:s.hand.length}:{}),
     duration:s.duration,elapsed:s.duration?performance.now()-s.start:0
   }));
   const state={seq:++r.seq,roundNo:r.roundNo,players,crowd:Array.from(r.crowd.values(),s=>s.name)};
-  arenaDraw(r,state);
+  const local=r.players.get(r.key);
+  const privatePlayers=r.props?players.map(s=>s.key===r.key?{...s,hand:[...local.hand],deal:local.deal}:s):players;
+  arenaDraw(r,{...state,players:privatePlayers});
   if(r.client?.connected){
+    if(r.props && r.roundNo){
+      await Promise.all(players.map(async s=>{
+        if(s.key!==r.key && !s.waiting)s.pocket=await sealHand(r.players.get(s.key));
+      }));
+    }
     const text=await packet(r,state);
     if(!r.closed && r.client.connected)r.client.publish(r.topic,text);
   }
@@ -1620,8 +1751,8 @@ async function arenaPublish(r){
 function arenaCommand(r,wheel,prop){
   const self=r.state?.players.find(s=>s.key===r.key);
   if(!r.local || !self || self.duration || r.pending || !r.online || r.closed)return;
-  if(r.props && (self.waiting || self.selected>=0 || (self.prop && (wheel || prop))))return;
-  if(prop && (!r.props || !allowedProp(self.wheel,prop)))return;
+  if(r.props && (!r.state.roundNo || self.waiting || self.selected>=0 || (self.prop && (wheel || prop))))return;
+  if(prop && (!r.props || !self.hand?.includes(prop.type) || !allowedProp(self.wheel,prop)))return;
   const action=prop?'card':wheel?'change':'spin',next=wheel?arenaWheel(wheel):undefined;
   if(r.host){
     if(wheel)r.local=wheel;
@@ -1637,7 +1768,7 @@ async function arenaSnapshot(r,payload){
   const state=await openArenaPacket(r.aes,r.verify,payload.toString());
   if(r.closed)return;
   if(state.end){arenaStop(r,'房主已结束房间');return}
-  if(r.props && (!Number.isSafeInteger(state.roundNo) || state.roundNo<1))return;
+  if(r.props && (!Number.isSafeInteger(state.roundNo) || state.roundNo<0))return;
   if(!Number.isSafeInteger(state.seq) || state.seq<=(r.state?.seq||0) ||
     !Array.isArray(state.players) || !Array.isArray(state.crowd) || state.players.length>12 ||
     !state.players.every(s=>cleanArenaWheel(s.wheel) && typeof s.name==='string' &&
@@ -1648,6 +1779,11 @@ async function arenaSnapshot(r,payload){
       (!s.duration || s.selected>=0)) || !state.crowd.every(n=>typeof n==='string'))return;
   r.last=performance.now();
   const mine=state.players.find(s=>s.key===r.key);
+  if(r.props && r.local && state.roundNo && mine && !mine.waiting){
+    if(!mine.pocket)return;
+    await readHand(r,mine);
+    if(r.closed || state.seq<=(r.state?.seq||0))return;
+  }
   if(r.pending && (r.pending.seat!==mine?.number || r.state?.roundNo!==state.roundNo))r.pending=null;
   if(r.pending && mine && mine.turn>r.pending.turn){
     if(r.pending.wheel)r.local=r.pending.wheel;
@@ -1658,6 +1794,38 @@ async function arenaSnapshot(r,payload){
 }
 
 
+function lobbyControls(r,me,active){
+  const {players}=r.state;
+  const count=players.filter(s=>s.ready).length;
+  $('readyCount').textContent=count+' / '+players.length+' 人已准备';
+  $('lobbySeats').innerHTML=players.map(s=>
+    '<li><b>'+s.number+'</b><div><strong><bdi>'+escapeText(s.name)+'</bdi>'+(s.key===r.key?'（我）':'')+'</strong>'+
+    '<small>'+escapeText(s.wheel.name)+' · '+s.wheel.items.length+' 项</small></div>'+
+    '<span class="'+(s.ready?'ready':'')+'">'+(s.number===1?'房主':s.ready?'已准备':'待准备')+'</span></li>').join('');
+  $('startGame').hidden=!r.host || r.closed;
+  $('startGame').disabled=!active;
+  $('toggleReady').hidden=r.host || !me || r.closed;
+  $('toggleReady').disabled=!active || !!r.pending;
+  $('toggleReady').textContent=me?.ready?'取消准备':'我已准备';
+  $('toggleReady').classList.toggle('ready',!!me?.ready);
+  $('lobbyHint').textContent=r.closed?r.reason:r.host?
+    (players.length===1?'邀请好友后再开始，也可以先独自试玩。':count===players.length?'全员已准备，可以开始游戏了。':'还有玩家未准备。开始后，名单上的每人都会收到 3 张牌。'):
+    !r.local?'你是观众，房主开局后可观看所有转盘。':!me?'等待加入房间…':
+    me.ready?'已准备，等待房主开局。':'准备好后告诉房主。房主开局时会为你发牌。';
+}
+function renderHand(me){
+  const hand=me.hand||[],box=$('myHand');
+  box.hidden=me.waiting;
+  if(me.waiting)return;
+  $('handCount').textContent='手牌 '+hand.length+' / '+handLimit;
+  $('drawInfo').textContent=me.deal==='opening'?'起手 3 张':me.deal==='full'?'本轮牌满，跳过抽牌':
+    me.deal?'本轮抽到'+propTypes[me.deal].title:'';
+  $('handCards').innerHTML=Object.entries(propTypes).map(([type,card])=>{
+    const count=hand.filter(t=>t===type).length;
+    return '<span class="'+(count?'':'absent')+'" data-type="'+type+'">'+card.title+' ×'+count+'</span>';
+  }).join('');
+}
+
 function chooseProp(r){
   const seat=r.state.players.find(s=>s.key===r.key);
   if(!seat || seat.waiting || seat.prop || seat.selected>=0 || r.pending)return;
@@ -1665,9 +1833,10 @@ function chooseProp(r){
   const options=w.items.map((item,index)=>'<option value="'+index+'" '+(w.weights[index]?'':'disabled')+'>'+
     escapeText(item)+' · '+escapeText(probability(w.weights[index],totalWeight(w.weights)))+'</option>').join('');
   const types=Object.entries(propTypes).map(([type,card])=>{
-    const valid=allowedProp(w,{type,index:w.weights.findIndex(x=>x>0)});
+    const count=seat.hand.filter(t=>t===type).length;
+    const valid=count>0 && allowedProp(w,{type,index:w.weights.findIndex(x=>x>0)});
     return '<button class="propChoice" data-card="'+type+'" aria-pressed="false" '+(valid?'':'disabled')+'>'+
-      '<b>'+card.mark+'</b><span><strong>'+card.title+'</strong><small>'+card.description+'</small></span></button>';
+      '<b>'+card.mark+'</b><span><strong>'+card.title+'</strong><small>'+card.description+'</small></span><span class="stock">×'+count+'</span></button>';
   }).join('');
   show(heading('选择道具卡')+'<p class="guide">本轮可用一张，也可以直接转动。用卡后本轮不能再换盘或编辑。</p>'+
     '<div id="propChoices">'+types+'</div><label id="targetLabel" for="propTarget">选择生效的选项</label>'+
@@ -1705,17 +1874,24 @@ function chooseProp(r){
 }
 function propControls(r,me,active){
   const {roundNo,players}=r.state;
+  const lobby=roundNo===0;
+  $('propLobby').hidden=!lobby;
+  $('arenaGrid').hidden=lobby;
+  $('roundBar').hidden=lobby;
+  if(lobby){lobbyControls(r,me,active);return}
   const {finished,total,complete}=roundProgress(players);
-  $('roundBar').hidden=false;
   $('roundTitle').textContent='第 '+roundNo+' 轮';
   $('roundProgress').textContent=finished+' / '+total+' 人已完成'+(complete?' · 本轮结束':'');
   $('nextRound').hidden=!r.host || !complete || r.closed;
   $('nextRound').disabled=!active;
   if(!me || !$('arenaSpin'))return;
   const blocked=!active || me.waiting || me.selected>=0 || !!r.pending;
-  const card=$('useProp'),onlyOne=me.wheel.weights.filter(x=>x>0).length<2;
-  card.disabled=blocked || !!me.prop || onlyOne;
-  card.textContent=me.prop?'本轮已用卡':onlyOne?'仅一项可抽，无法用卡':me.selected>=0?'本轮未用卡':'使用道具卡 · 1/1';
+  renderHand(me);
+  const card=$('useProp'),index=me.wheel.weights.findIndex(x=>x>0);
+  const playable=me.hand?.some(type=>allowedProp(me.wheel,{type,index}));
+  card.disabled=blocked || !!me.prop || !playable;
+  card.hidden=me.waiting;
+  card.textContent=me.prop?'本轮已用卡':me.selected>=0?'本轮未用卡':!playable?'当前转盘暂无可用牌':'使用道具卡';
   $('arenaSpin').disabled=blocked;
   if(me.waiting)$('arenaSpin').textContent='下轮加入';
   else if(me.selected>=0 && !me.duration)$('arenaSpin').textContent='本轮已转动';
@@ -1736,11 +1912,13 @@ function arenaControls(r){
   watchStatus(label,active);
   $('arenaInvites').hidden=!r.host || r.closed;
   const note=r.closed?r.reason:!active?(performance.now()-r.last>13000?'暂时连不上房间，请确认房主在线、链接有效，或换个网络重试。':'正在连接房间…'):
+    r.props && r.state && !r.state.roundNo?(r.host?'请保持此页打开。通过「邀请玩家」或「观众界面」分享对应链接。':
+      r.local && !me?'正在等待空位…':''):
     !r.local?'观众席 · 可同时观看所有玩家的转盘和结果。':
     !me?(r.state.players.length>=12?'玩家已满，正在观战。有空位时将自动加入。':'正在加入房间…'):
     r.props?(me.waiting?'本轮已经开始，你将在下一轮加入。':
       roundProgress(r.state.players).complete?(r.host?'所有玩家已完成，查看结果后可开启下一轮。':'本轮已结束，等待房主开启下一轮。'):
-      (r.host?'请保持此页打开。':'')+'每轮转一次，转动前可用一张道具卡。首位玩家转动后，新玩家下轮加入。'):
+      (r.host?'请保持此页打开。':'')+'每轮转一次，转动前最多用一张道具卡。新玩家下轮加入。'):
     r.host?'你是房主，请保持此页打开。每位玩家可以独立转动自己的转盘。':'你的转盘排在最前面。随时可以转动，不用等其他人。';
   if($('arenaNote').textContent!==note)$('arenaNote').textContent=note;
   const spin=$('arenaSpin');
@@ -1761,7 +1939,8 @@ function arenaCard(r,s){
     escapeText(s.name)+'</bdi></strong>'+(mine?'<b>我的转盘</b>':'')+'</div><h3></h3>'+
     '<div class="spinner"></div><p aria-live="polite" class="outcome"></p>'+
     (r.props?'<p class="propTag"></p>':'')+
-    (mine?'<div class="arenaBtns">'+(r.props?'<button class="pill" id="useProp" aria-haspopup="dialog">使用道具卡</button>':'')+
+    (mine?'<div class="arenaBtns">'+(r.props?'<div class="handBox" id="myHand"><div class="handHead"><strong id="handCount"></strong><span id="drawInfo" role="status"></span></div>'+
+      '<div class="handCards" id="handCards"></div><button class="pill" id="useProp" aria-haspopup="dialog">使用道具卡</button></div>':'')+
       '<button class="primary" id="arenaSpin">开始转动</button>'+
       '<button class="pill" id="arenaSwap">'+icon('swap')+'更换转盘</button>'+
       '<button class="pill" id="arenaEdit">'+icon('edit')+'编辑</button></div>':'')+
@@ -1776,6 +1955,7 @@ function arenaCard(r,s){
   return {el,mine,frame:0};
 }
 function arenaDraw(r,state){
+  if(r.props && state.roundNo && r.state?.roundNo===0 && modal.open)modal.close();
   r.state=state;
   for(const [key,card] of r.cards){
     if(!state.players.some(s=>s.key===key && String(s.number)===card.el.dataset.seat)){
@@ -1785,6 +1965,7 @@ function arenaDraw(r,state){
     }
   }
   for(const s of state.players){
+    if(r.props && !state.roundNo)break;
     let card=r.cards.get(s.key);
     if(!card){
       card=arenaCard(r,s);
@@ -1882,7 +2063,7 @@ function arenaPulse(r){
 async function startArena(invite,wheel,props=invite?.[0].startsWith('#props-')||false){
   if(arena)return;
   modal.close();
-  const r=arena={host:!invite,local:wheel,nickname,props,roundNo:props?1:0,locked:false,players:new Map(),crowd:new Map(),seen:new Map(),
+  const r=arena={host:!invite,local:wheel,nickname,props,roundNo:0,players:new Map(),crowd:new Map(),seen:new Map(),
     seq:0,next:0,cards:new Map(),last:performance.now()};
   const mode=props?(wheel?'道具模式':'道具观战'):(wheel?'多人模式':'多人观战');
   document.title='转转乐 · '+mode;
@@ -1894,6 +2075,15 @@ async function startArena(invite,wheel,props=invite?.[0].startsWith('#props-')||
   soundButton();
   $('full').hidden=!document.fullscreenEnabled || !!wheel;
   $('arenaTitle').textContent=mode;
+  $('startGame').onclick=()=>startPropGame(r);
+  $('toggleReady').onclick=()=>{
+    const me=r.state?.players.find(s=>s.key===r.key);
+    if(!r.host && me && r.online && !r.state.roundNo && !r.pending && !r.closed){
+      r.pending={turn:me.turn,seat:me.number,at:performance.now()};
+      arenaControls(r);
+      arenaSend(r,'ready',{turn:me.turn,seat:me.number,roundNo:0});
+    }
+  };
   $('nextRound').onclick=()=>startNextRound(r);
   $('arenaExit').querySelector('span').textContent=r.host?'结束':'退出';
   $('arenaExit').onclick=()=>{
@@ -1923,6 +2113,7 @@ async function startArena(invite,wheel,props=invite?.[0].startsWith('#props-')||
       crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
     r.aes=await secret(invite?.[1]);
     if(wheel)r.write=await secret(invite?.[3]);
+    if(props && invite && wheel)await setupHandKeys(r);
     r.topic=await topicFor(decode(r.host?r.key:invite[2]))+(props?'/props':'/arena');
     if(r.host){
       const token=async key=>encode(await crypto.subtle.exportKey('raw',key));
