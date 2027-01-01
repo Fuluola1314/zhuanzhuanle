@@ -270,8 +270,9 @@ dialog{padding:22px}.result h3{font-size:28px}
 
 /* 多人模式 */
 body:not(.invited) .homeActions{display:grid;grid-template-columns:1fr 1fr;gap:13px;width:max-content}
-#multiplayer{grid-column:1/-1;background:var(--lilac);height:50px;font-size:18px;gap:10px}
-#multiplayer small{font-size:14px;font-weight:600;border-left:1.5px solid;padding-left:10px}
+#multiplayer,#propsMode{background:var(--lilac);height:50px;font-size:18px;gap:8px}
+#propsMode{background:#ffb89d}
+@media(max-width:680px){#multiplayer,#propsMode{padding:0 8px;gap:5px;font-size:clamp(14px,4vw,17px)}}
 body:not(.invited) .intro p{margin:16px 0 22px}
 #arena{padding-bottom:44px}
 #arena .toolbar{flex-wrap:wrap;justify-content:flex-start}
@@ -311,7 +312,7 @@ body:not(.invited) .intro p{margin:16px 0 22px}
 }
 @media(max-width:1100px){
   body:not(.invited) .homeActions{gap:10px}
-  #multiplayer{height:46px;font-size:16px}
+  #multiplayer,#propsMode{height:46px}
 }
 @media(max-width:680px){
   body:not(.invited) .homeActions{margin:auto}
@@ -336,6 +337,29 @@ body:not(.invited) .intro p{margin:16px 0 22px}
   .arenaMode .liveBadge{font-size:12px;padding:6px 8px}
 }
 
+#roundBar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:13px 16px;margin:0 0 20px;background:#efe6ff;border:2px solid;border-radius:18px;box-shadow:1px 3px var(--ink)}
+#roundTitle{background:var(--ink);color:white;padding:6px 14px;border-radius:30px;white-space:nowrap}
+#roundProgress{font-size:16px;font-weight:bold}
+#nextRound{margin-left:auto;height:43px;font-size:16px}
+#arena .arenaBtns #useProp{background:#daccff;width:100%;font-size:16px;height:44px}
+.propTag{font-size:14px;font-weight:bold;margin:10px auto 0;width:fit-content;max-width:100%;overflow-wrap:anywhere;padding:6px 14px;background:#fffefa;border:2px solid;border-radius:14px}
+#propChoices{display:grid;gap:10px;margin:15px 0 18px}
+.propChoice{display:flex;justify-content:flex-start;gap:12px;background:white;padding:10px 12px;text-align:left;border:2px solid #c8bfae;border-radius:16px}
+.propChoice[aria-pressed=true]{border-color:var(--ink);background:#efe7ff;box-shadow:1px 3px var(--ink)}
+.propChoice:disabled{opacity:.55}
+.propChoice b{background:#ffda73;border:2px solid;border-radius:10px;font-size:20px;flex:none;width:42px;height:46px;display:grid;place-items:center;transform:rotate(-6deg)}
+.propChoice:nth-child(2) b{background:#ffb59d}
+.propChoice:nth-child(3) b{background:#a2e8c3}
+.propChoice small{display:block;font-weight:400;font-size:14px;margin-top:3px}
+#propTarget{width:100%;font:inherit;border-radius:12px;background:white;border:2px solid;padding:10px}
+#propPreview{font-size:15px;font-weight:bold;line-height:1.6;margin:14px 0;overflow-wrap:anywhere}
+#playCard{width:100%}
+@media(max-width:545px){
+  #roundBar{gap:9px;padding:11px}
+  #roundProgress,#roundTitle{font-size:14px}
+  #roundTitle{padding:6px 10px}
+  #nextRound{width:100%}
+}
 </style>
 </head>
 <body>
@@ -359,7 +383,8 @@ body:not(.invited) .intro p{margin:16px 0 22px}
 <div class="homeActions">
 <button class="primary enter" data-open="lucky">进入转盘<i data-icon="arrow"></i></button>
 <button class="pill" id="joinRoom" data-action="joinRoom" aria-haspopup="dialog"><i data-icon="people"></i>加入房间</button>
-<button class="pill" id="multiplayer" data-action="multiplayer" aria-haspopup="dialog"><i data-icon="people"></i>多人模式<small>一人一盘</small></button>
+<button class="pill" id="multiplayer" data-action="multiplayer" aria-haspopup="dialog"><i data-icon="people"></i>多人模式</button>
+<button class="pill" id="propsMode" data-action="propsMode" aria-haspopup="dialog"><i data-icon="cards"></i>道具模式</button>
 </div>
 </div>
 <svg class="art" id="heroArt" viewBox="0 0 560 390" aria-hidden="true"></svg>
@@ -417,6 +442,10 @@ body:not(.invited) .intro p{margin:16px 0 22px}
     </div>
   </div>
   <p id="arenaNote" role="status"></p>
+  <div id="roundBar" hidden>
+    <strong id="roundTitle"></strong><span id="roundProgress" role="status"></span>
+    <button id="nextRound" class="primary" hidden>开始下一轮</button>
+  </div>
   <div id="arenaGrid"></div>
 </section>
 </main>
@@ -430,6 +459,7 @@ body:not(.invited) .intro p{margin:16px 0 22px}
 const $ = id => document.getElementById(id);
 const ink = '#24221f', white = '#fffdf5';
 const paths = {
+  cards:'M7 5h12a2 2 0 0 1 2 2v13H7ZM4 17 2 4l13-2m-1 6 1.2 3.1L18 12l-2.8 1L14 16l-1.2-3L10 12l2.8-.9Z',
   swap:'M3 7h17l-4-4m4 4-4 4M21 17H4l4 4m-4-4 4-4',
   people:'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 20v-1a7 5 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 3q4 1 4 5',
   eye:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -1410,14 +1440,14 @@ function paintView(state){
 }
 
 // 多人模式。玩家链接额外包含报名和操作所需的密钥，观众只拿到观看密钥。
-const arenaPattern=/^#arena-([\w-]{43})\.([\w-]{87})(?:\.([\w-]{43}))?$/;
+const arenaPattern=/^#(?:arena|props)-([\w-]{43})\.([\w-]{87})(?:\.([\w-]{43}))?$/;
 const arenaInvite=arenaPattern.exec(location.hash);
 let arena=null;
-function arenaPick(invite,room=null){
+function arenaPick(invite,room=null,props=invite?.[0].startsWith('#props-')||false){
   const first=room?room.local:null;
-  const title=room?'更换我的转盘':invite?'加入多人模式':'多人模式';
+  const title=room?'更换我的转盘':(invite?'加入':'')+(props?'道具模式':'多人模式');
   const hint=room?'只有你的转盘会改变。':(invite?'选择你的转盘加入房间。':'选择你的转盘创建房间，再邀请好友。')+
-    '每人控制一个转盘，全场都能看到你选中的内容和结果。';
+    (props?'每轮每人转一次，转动前可用一张道具卡。全场可看转盘和结果。':'每人控制一个转盘，全场都能看到你选中的内容和结果。');
   const choices=data.wheels.map((w,i)=>
     '<button class="wheelChoice" data-pick="'+i+'" '+(w===first?'disabled aria-current="true"':'')+'>'+
     svg(drawings[w.id]||drawings.custom)+'<span class="label"><strong>'+escapeText(w.name)+'</strong><small>'+
@@ -1428,7 +1458,7 @@ function arenaPick(invite,room=null){
   const choose=w=>{
     modal.close();
     if(room)arenaCommand(room,w);
-    else startArena(invite,w);
+    else startArena(invite,w,props);
   };
   $('wheelList').onclick=e=>{
     const button=e.target.closest('[data-pick]');
@@ -1450,23 +1480,67 @@ function cleanArenaWheel(w){
     new Set(w.items).size!==w.items.length || !validWeights(w.weights,w.items.length))return null;
   return arenaWheel(w);
 }
+
+// 道具和抽选状态由房主维护。原始权重不变，显示和抽选共用本轮权重。
+const propTypes={
+  double:{title:'加倍卡',description:'一个选项的权重变为两倍',mark:'×2'},
+  skip:{title:'排除卡',description:'本轮排除一个选项',mark:'−1'},
+  equal:{title:'等权卡',description:'所有正权重选项机会相同',mark:'＝'}
+};
+function allowedProp(wheel,prop){
+  if(!prop || !Object.hasOwn(propTypes,prop.type) || typeof prop.type!=='string')return false;
+  const active=wheel.weights.filter(x=>x>0);
+  if(prop.type==='equal')return new Set(active).size>1;
+  return active.length>1 && Number.isInteger(prop.index) && wheel.weights[prop.index]>0;
+}
+function roundWheel(s){
+  if(!s.prop)return s.wheel;
+  const {type,index}=s.prop;
+  const weights=s.wheel.weights.map((w,i)=>type==='equal'?Number(w>0):i!==index?w:type==='double'?w*2:0);
+  return {...s.wheel,weights};
+}
+function propLabel(s){
+  const c=s.prop;
+  return propTypes[c.type].title+(c.type==='equal'?'':' · '+s.wheel.items[c.index]);
+}
+function roundProgress(players){
+  const active=players.filter(s=>!s.waiting);
+  const finished=active.filter(s=>s.selected>=0 && !s.duration).length;
+  return {finished,total:active.length,complete:!!active.length && finished===active.length};
+}
+function startNextRound(r){
+  if(!r.props || !r.host || !r.online || r.closed || !roundProgress([...r.players.values()]).complete)return;
+  r.roundNo++;
+  r.locked=false;
+  for(const s of r.players.values()){
+    Object.assign(s,{waiting:false,prop:null,selected:-1,from:0,turn:s.turn+1});
+  }
+  arenaPublish(r);
+}
+
 function arenaSeat(r,key,name,wheel){
   const number=++r.next;
-  return {key,number,name:name||'玩家 '+number,wheel,turn:0,from:0,selected:-1,duration:0};
+  return {key,number,name:name||'玩家 '+number,wheel,waiting:r.props && r.locked,prop:null,turn:0,from:0,selected:-1,duration:0};
 }
-function arenaMove(r,seat,action,wheel){
-  if(!seat || seat.duration)return;
-  if(action==='change'){
+function arenaMove(r,seat,action,wheel,prop){
+  if(!seat || seat.duration || seat.waiting || r.closed)return;
+  if(r.props && (seat.selected>=0 || (seat.prop && action!=='spin')))return;
+  if(action==='card'){
+    if(!r.props || !allowedProp(seat.wheel,prop))return;
+    seat.prop={type:prop.type,index:prop.type==='equal'?null:prop.index};
+  }else if(action==='change'){
     const clean=cleanArenaWheel(wheel);
     if(!clean)return;
     Object.assign(seat,{wheel:clean,selected:-1,from:0});
   }else if(action==='spin'){
-    seat.selected=pickIndex(seat.wheel.weights);
+    if(r.props)r.locked=true;
+    const {weights}=roundWheel(seat);
+    seat.selected=pickIndex(weights);
     seat.duration=3650;
     seat.start=performance.now();
     setTimeout(()=>{
       if(r.closed || r.players.get(seat.key)!==seat)return;
-      seat.from=(360-wheelSlices(seat.wheel.weights)[seat.selected].mid)%360;
+      seat.from=(360-wheelSlices(weights)[seat.selected].mid)%360;
       seat.duration=0;
       arenaPublish(r);
     },seat.duration);
@@ -1515,7 +1589,9 @@ async function arenaReceive(r,payload){
   }
   seat.last=performance.now();
   if(msg.action==='join')arenaPublish(r);
-  else if(player && msg.turn===seat.turn)arenaMove(r,seat,msg.action,msg.wheel);
+  else if(player && msg.turn===seat.turn && (!r.props || (msg.roundNo===r.roundNo && msg.seat===seat.number))){
+    arenaMove(r,seat,msg.action,msg.wheel,msg.prop);
+  }
 }
 async function arenaSend(r,action,extra={}){
   const msg={action,seq:++r.seq,...extra};
@@ -1531,26 +1607,29 @@ async function arenaPublish(r){
   if(r.closed)return;
   const players=Array.from(r.players.values(),s=>({
     key:s.key,number:s.number,name:s.name,wheel:s.wheel,turn:s.turn,selected:s.selected,from:s.from,
+    ...(r.props?{waiting:s.waiting,prop:s.prop}:{}),
     duration:s.duration,elapsed:s.duration?performance.now()-s.start:0
   }));
-  const state={seq:++r.seq,players,crowd:Array.from(r.crowd.values(),s=>s.name)};
+  const state={seq:++r.seq,roundNo:r.roundNo,players,crowd:Array.from(r.crowd.values(),s=>s.name)};
   arenaDraw(r,state);
   if(r.client?.connected){
     const text=await packet(r,state);
     if(!r.closed && r.client.connected)r.client.publish(r.topic,text);
   }
 }
-function arenaCommand(r,wheel){
+function arenaCommand(r,wheel,prop){
   const self=r.state?.players.find(s=>s.key===r.key);
   if(!r.local || !self || self.duration || r.pending || !r.online || r.closed)return;
-  const action=wheel?'change':'spin',next=wheel?arenaWheel(wheel):undefined;
+  if(r.props && (self.waiting || self.selected>=0 || (self.prop && (wheel || prop))))return;
+  if(prop && (!r.props || !allowedProp(self.wheel,prop)))return;
+  const action=prop?'card':wheel?'change':'spin',next=wheel?arenaWheel(wheel):undefined;
   if(r.host){
     if(wheel)r.local=wheel;
-    arenaMove(r,r.players.get(r.key),action,next);
+    arenaMove(r,r.players.get(r.key),action,next,prop);
   }else{
-    r.pending={turn:self.turn,wheel,at:performance.now()};
+    r.pending={turn:self.turn,wheel,seat:self.number,at:performance.now()};
     arenaControls(r);
-    arenaSend(r,action,{turn:self.turn,wheel:next});
+    arenaSend(r,action,{turn:self.turn,wheel:next,prop,roundNo:r.state.roundNo,seat:self.number});
   }
 }
 async function arenaSnapshot(r,payload){
@@ -1558,21 +1637,89 @@ async function arenaSnapshot(r,payload){
   const state=await openArenaPacket(r.aes,r.verify,payload.toString());
   if(r.closed)return;
   if(state.end){arenaStop(r,'房主已结束房间');return}
+  if(r.props && (!Number.isSafeInteger(state.roundNo) || state.roundNo<1))return;
   if(!Number.isSafeInteger(state.seq) || state.seq<=(r.state?.seq||0) ||
     !Array.isArray(state.players) || !Array.isArray(state.crowd) || state.players.length>12 ||
     !state.players.every(s=>cleanArenaWheel(s.wheel) && typeof s.name==='string' &&
+      (!s.prop || (r.props && allowedProp(s.wheel,s.prop))) &&
       typeof s.key==='string' && Number.isSafeInteger(s.number) && Number.isSafeInteger(s.turn) &&
       Number.isInteger(s.selected) && s.selected>=-1 && s.selected<s.wheel.items.length &&
       Number.isFinite(s.from) && Number.isFinite(s.elapsed) && [0,3650].includes(s.duration) &&
       (!s.duration || s.selected>=0)) || !state.crowd.every(n=>typeof n==='string'))return;
   r.last=performance.now();
   const mine=state.players.find(s=>s.key===r.key);
+  if(r.pending && (r.pending.seat!==mine?.number || r.state?.roundNo!==state.roundNo))r.pending=null;
   if(r.pending && mine && mine.turn>r.pending.turn){
     if(r.pending.wheel)r.local=r.pending.wheel;
     r.pending=null;
   }
   r.online=true;
   arenaDraw(r,state);
+}
+
+
+function chooseProp(r){
+  const seat=r.state.players.find(s=>s.key===r.key);
+  if(!seat || seat.waiting || seat.prop || seat.selected>=0 || r.pending)return;
+  const w=seat.wheel;
+  const options=w.items.map((item,index)=>'<option value="'+index+'" '+(w.weights[index]?'':'disabled')+'>'+
+    escapeText(item)+' · '+escapeText(probability(w.weights[index],totalWeight(w.weights)))+'</option>').join('');
+  const types=Object.entries(propTypes).map(([type,card])=>{
+    const valid=allowedProp(w,{type,index:w.weights.findIndex(x=>x>0)});
+    return '<button class="propChoice" data-card="'+type+'" aria-pressed="false" '+(valid?'':'disabled')+'>'+
+      '<b>'+card.mark+'</b><span><strong>'+card.title+'</strong><small>'+card.description+'</small></span></button>';
+  }).join('');
+  show(heading('选择道具卡')+'<p class="guide">本轮可用一张，也可以直接转动。用卡后本轮不能再换盘或编辑。</p>'+
+    '<div id="propChoices">'+types+'</div><label id="targetLabel" for="propTarget">选择生效的选项</label>'+
+    '<select id="propTarget">'+options+'</select><p id="propPreview" role="status"></p>'+
+    '<button class="primary" id="playCard" disabled>确认使用</button>');
+  const target=$('propTarget'),submit=$('playCard');
+  let selected;
+  const selection=()=>({type:selected,index:selected==='equal'?null:Number(target.value)});
+  function preview(){
+    const prop=selection();
+    if(!allowedProp(w,prop))return;
+    const {weights}=roundWheel({wheel:w,prop});
+    const equal=selected==='equal';
+    target.hidden=$('targetLabel').hidden=equal;
+    const i=equal?weights.findIndex(x=>x>0):prop.index;
+    $('propPreview').textContent=equal?'每个有效选项的概率为 '+probability(weights[i],totalWeight(weights)):
+      '「'+w.items[i]+'」本轮概率 '+probability(w.weights[i],totalWeight(w.weights))+' → '+probability(weights[i],totalWeight(weights));
+    submit.disabled=false;
+    submit.textContent='使用'+propTypes[selected].title;
+  }
+  const buttons=[...document.querySelectorAll('.propChoice')];
+  for(const b of buttons)b.onclick=()=>{
+    selected=b.dataset.card;
+    buttons.forEach(other=>other.setAttribute('aria-pressed',String(b===other)));
+    preview();
+  };
+  target.onchange=preview;
+  target.value=String(w.weights.findIndex(x=>x>0));
+  buttons.find(b=>!b.disabled)?.click();
+  submit.onclick=()=>{
+    const current=r.state.players.find(s=>s.key===r.key);
+    modal.close();
+    if(current?.number===seat.number && current.turn===seat.turn)arenaCommand(r,null,selection());
+  };
+}
+function propControls(r,me,active){
+  const {roundNo,players}=r.state;
+  const {finished,total,complete}=roundProgress(players);
+  $('roundBar').hidden=false;
+  $('roundTitle').textContent='第 '+roundNo+' 轮';
+  $('roundProgress').textContent=finished+' / '+total+' 人已完成'+(complete?' · 本轮结束':'');
+  $('nextRound').hidden=!r.host || !complete || r.closed;
+  $('nextRound').disabled=!active;
+  if(!me || !$('arenaSpin'))return;
+  const blocked=!active || me.waiting || me.selected>=0 || !!r.pending;
+  const card=$('useProp'),onlyOne=me.wheel.weights.filter(x=>x>0).length<2;
+  card.disabled=blocked || !!me.prop || onlyOne;
+  card.textContent=me.prop?'本轮已用卡':onlyOne?'仅一项可抽，无法用卡':me.selected>=0?'本轮未用卡':'使用道具卡 · 1/1';
+  $('arenaSpin').disabled=blocked;
+  if(me.waiting)$('arenaSpin').textContent='下轮加入';
+  else if(me.selected>=0 && !me.duration)$('arenaSpin').textContent='本轮已转动';
+  $('arenaSwap').disabled=$('arenaEdit').disabled=blocked || !!me.prop;
 }
 
 function arenaRoster(r){
@@ -1591,6 +1738,9 @@ function arenaControls(r){
   const note=r.closed?r.reason:!active?(performance.now()-r.last>13000?'暂时连不上房间，请确认房主在线、链接有效，或换个网络重试。':'正在连接房间…'):
     !r.local?'观众席 · 可同时观看所有玩家的转盘和结果。':
     !me?(r.state.players.length>=12?'玩家已满，正在观战。有空位时将自动加入。':'正在加入房间…'):
+    r.props?(me.waiting?'本轮已经开始，你将在下一轮加入。':
+      roundProgress(r.state.players).complete?(r.host?'所有玩家已完成，查看结果后可开启下一轮。':'本轮已结束，等待房主开启下一轮。'):
+      (r.host?'请保持此页打开。':'')+'每轮转一次，转动前可用一张道具卡。首位玩家转动后，新玩家下轮加入。'):
     r.host?'你是房主，请保持此页打开。每位玩家可以独立转动自己的转盘。':'你的转盘排在最前面。随时可以转动，不用等其他人。';
   if($('arenaNote').textContent!==note)$('arenaNote').textContent=note;
   const spin=$('arenaSpin');
@@ -1600,6 +1750,7 @@ function arenaControls(r){
     const text=me?.duration?'转动中…':r.pending?'正在同步…':'开始转动';
     if(spin.textContent!==text)spin.textContent=text;
   }
+  if(r.props && r.state)propControls(r,me,active);
 }
 function arenaCard(r,s){
   const el=document.createElement('article'),mine=s.key===r.key && !!r.local;
@@ -1609,12 +1760,15 @@ function arenaCard(r,s){
   el.innerHTML='<div class="laneTop"><span>'+(s.number===1?'房主':s.number+' 号')+'</span><strong><bdi>'+
     escapeText(s.name)+'</bdi></strong>'+(mine?'<b>我的转盘</b>':'')+'</div><h3></h3>'+
     '<div class="spinner"></div><p aria-live="polite" class="outcome"></p>'+
-    (mine?'<div class="arenaBtns"><button class="primary" id="arenaSpin">开始转动</button>'+
+    (r.props?'<p class="propTag"></p>':'')+
+    (mine?'<div class="arenaBtns">'+(r.props?'<button class="pill" id="useProp" aria-haspopup="dialog">使用道具卡</button>':'')+
+      '<button class="primary" id="arenaSpin">开始转动</button>'+
       '<button class="pill" id="arenaSwap">'+icon('swap')+'更换转盘</button>'+
       '<button class="pill" id="arenaEdit">'+icon('edit')+'编辑</button></div>':'')+
     '<details class="odds" id="laneOdds'+s.number+'"><summary>查看抽中概率</summary><div class="oddsList"></div></details>';
   $('arenaGrid').append(el);
   if(mine){
+    if(r.props)$('useProp').onclick=()=>chooseProp(r);
     $('arenaSpin').onclick=()=>arenaCommand(r);
     $('arenaSwap').onclick=()=>arenaPick(null,r);
     $('arenaEdit').onclick=()=>editor(r.local,false,w=>{modal.close();arenaCommand(r,w)});
@@ -1637,18 +1791,24 @@ function arenaDraw(r,state){
       r.cards.set(s.key,card);
     }
     if(card.turn===s.turn && card.duration===s.duration)continue;
-    const el=card.el,w=s.wheel,stamp=JSON.stringify(w),result=el.querySelector('.outcome');
+    const el=card.el,w=roundWheel(s),stamp=JSON.stringify(w),result=el.querySelector('.outcome');
     cancelAnimationFrame(card.frame);
+    if(r.props){
+      const tag=el.querySelector('.propTag');
+      tag.hidden=!s.prop;
+      tag.textContent=s.prop?propLabel(s):'';
+    }
     if(card.stamp!==stamp){
       el.querySelector('h3').textContent=w.name;
       el.querySelector('.spinner').innerHTML=wheelMarkup(w.items,w.weights).replace('id="disc"','class="arenaDisc"');
       showOdds('laneOdds'+s.number,w.items,w.weights);
+      if(s.prop)$('laneOdds'+s.number).hidden=false;
       card.stamp=stamp;
     }
     const disc=el.querySelector('.arenaDisc');
     const done=()=>{
       result.classList.toggle('done',s.selected>=0);
-      result.textContent=s.selected<0?'等待转动':'抽中「'+w.items[s.selected]+'」';
+      result.textContent=s.waiting?'下轮加入':s.selected<0?'等待转动':'抽中「'+w.items[s.selected]+'」';
     };
     if(s.duration){
       result.classList.remove('done');
@@ -1719,12 +1879,13 @@ function arenaPulse(r){
     arenaControls(r);
   }
 }
-async function startArena(invite,wheel){
+async function startArena(invite,wheel,props=invite?.[0].startsWith('#props-')||false){
   if(arena)return;
   modal.close();
-  const r=arena={host:!invite,local:wheel,nickname,players:new Map(),crowd:new Map(),seen:new Map(),
+  const r=arena={host:!invite,local:wheel,nickname,props,roundNo:props?1:0,locked:false,players:new Map(),crowd:new Map(),seen:new Map(),
     seq:0,next:0,cards:new Map(),last:performance.now()};
-  document.title='转转乐 · '+(wheel?'多人模式':'多人观战');
+  const mode=props?(wheel?'道具模式':'道具观战'):(wheel?'多人模式':'多人观战');
+  document.title='转转乐 · '+mode;
   document.body.classList.remove('invited');
   document.body.classList.add('arenaMode');
   $('home').hidden=$('nickname').hidden=document.querySelector('[data-action="history"]').hidden=true;
@@ -1732,7 +1893,8 @@ async function startArena(invite,wheel){
   $('sound').hidden=!wheel;
   soundButton();
   $('full').hidden=!document.fullscreenEnabled || !!wheel;
-  $('arenaTitle').textContent=wheel?'多人模式':'多人观战';
+  $('arenaTitle').textContent=mode;
+  $('nextRound').onclick=()=>startNextRound(r);
   $('arenaExit').querySelector('span').textContent=r.host?'结束':'退出';
   $('arenaExit').onclick=()=>{
     const exit=()=>{
@@ -1740,7 +1902,7 @@ async function startArena(invite,wheel){
       history.replaceState(null,'',location.href.split('#')[0]);
       location.reload();
     };
-    if(r.host && !r.closed)confirmAction('结束多人房间？','所有玩家和观众都会离开本次房间。',exit);
+    if(r.host && !r.closed)confirmAction('结束房间？','所有玩家和观众都会离开本次房间。',exit);
     else exit();
   };
   document.querySelector('.brand').disabled=true;
@@ -1761,10 +1923,10 @@ async function startArena(invite,wheel){
       crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
     r.aes=await secret(invite?.[1]);
     if(wheel)r.write=await secret(invite?.[3]);
-    r.topic=await topicFor(decode(r.host?r.key:invite[2]))+'/arena';
+    r.topic=await topicFor(decode(r.host?r.key:invite[2]))+(props?'/props':'/arena');
     if(r.host){
       const token=async key=>encode(await crypto.subtle.exportKey('raw',key));
-      r.viewLink=location.href.split('#')[0]+'#arena-'+await token(r.aes)+'.'+r.key;
+      r.viewLink=location.href.split('#')[0]+(props?'#props-':'#arena-')+await token(r.aes)+'.'+r.key;
       r.playerLink=r.viewLink+'.'+await token(r.write);
       r.players.set(r.key,arenaSeat(r,r.key,nickname,arenaWheel(wheel)));
       r.bye=await packet(r,{end:true});
@@ -1795,7 +1957,7 @@ function joinRoom(){
     '<form id="joinForm"><label for="roomLink">好友的邀请链接</label>'+
     '<input id="roomLink" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" enterkeyhint="go" placeholder="粘贴玩家或观众邀请链接" aria-describedby="joinError">'+
     '<p class="error" id="joinError" role="alert"></p>'+
-    '<p class="guide">支持多人模式、实时观看和单轮定时分享。进房将使用'+
+    '<p class="guide">支持道具模式、多人模式、实时观看和单轮定时分享。进房将使用'+
     (nickname?'昵称「<bdi>'+escapeText(nickname)+'</bdi>」':'临时编号')+'。</p>'+
     '<div class="actions"><button class="primary" type="submit">加入房间'+icon('arrow')+'</button></div></form>');
   const field=$('roomLink'),error=$('joinError');
@@ -1818,7 +1980,7 @@ function joinRoom(){
       if(!live)readRound(hash);
     }catch{
       field.setAttribute('aria-invalid','true');
-      error.textContent=text?'邀请链接无效，请复制包含 #arena-、#watch- 或 #round- 的完整链接。':'请先粘贴好友发来的邀请链接。';
+      error.textContent=text?'邀请链接无效，请复制包含 #props-、#arena-、#watch- 或 #round- 的完整链接。':'请先粘贴好友发来的邀请链接。';
       field.focus();
       return;
     }
@@ -1839,13 +2001,14 @@ function invitationHome(){
   document.querySelector('.collection').hidden=true;
   document.querySelector('.brand').disabled=true;
   const hero=document.querySelector('.hero'),enter=hero.querySelector('.enter');
-  $('multiplayer').hidden=$('joinRoom').hidden=true;
+  $('propsMode').hidden=$('multiplayer').hidden=$('joinRoom').hidden=true;
   delete hero.dataset.open;
   delete enter.dataset.open;
   hero.querySelector('.intro p').textContent='好友邀请你看转盘，可先在右上角设置昵称';
   enter.innerHTML='进入房间'+icon('arrow');
   if(arenaInvite){
-    hero.querySelector('.intro p').textContent=arenaInvite[3]?'好友邀请你加入多人模式，每人一个转盘':'好友邀请你观看多人转盘';
+    hero.querySelector('.intro p').textContent=arenaInvite[0].startsWith('#props-')?
+      (arenaInvite[3]?'好友邀请你加入道具模式，每轮转一次':'好友邀请你观看道具模式'):arenaInvite[3]?'好友邀请你加入多人模式，每人一个转盘':'好友邀请你观看多人转盘';
     enter.innerHTML=(arenaInvite[3]?'选择转盘加入':'进入观众界面')+icon('arrow');
     enter.onclick=()=>enterArena(arenaInvite);
     return;
@@ -1985,6 +2148,7 @@ function watch(){
 }
 const actions={
   multiplayer:()=>arenaPick(null),
+  propsMode:()=>arenaPick(null,null,true),
   chooseWheel,
   joinRoom,
   nickname:editNickname,leaveRoom,
@@ -2013,7 +2177,7 @@ document.addEventListener('click',event=>{
   else if(btn.dataset.action)actions[btn.dataset.action]();
 });
 window.addEventListener('hashchange',()=>{
-  if(arena || arenaInvite || watching || /^#(watch|round|arena)-/.test(location.hash))location.reload();
+  if(arena || arenaInvite || watching || /^#(watch|round|arena|props)-/.test(location.hash))location.reload();
   else route();
 });
 loadNickname();
