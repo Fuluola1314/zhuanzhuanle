@@ -267,6 +267,75 @@ dialog{padding:22px}.result h3{font-size:28px}
   .actions button{padding:0 6px;font-size:14px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* 多人模式 */
+body:not(.invited) .homeActions{display:grid;grid-template-columns:1fr 1fr;gap:13px;width:max-content}
+#multiplayer{grid-column:1/-1;background:var(--lilac);height:50px;font-size:18px;gap:10px}
+#multiplayer small{font-size:14px;font-weight:600;border-left:1.5px solid;padding-left:10px}
+body:not(.invited) .intro p{margin:16px 0 22px}
+#arena{padding-bottom:44px}
+#arena .toolbar{flex-wrap:wrap;justify-content:flex-start}
+#arena .toolbar h2{flex:1;text-align:left}
+#arena .pill{min-width:0;width:auto;padding:0 15px;white-space:nowrap}
+#arenaExit span{display:inline}
+#arenaInvites,.arenaBtns{display:flex;justify-content:center;gap:12px}
+#invitePlayers{background:var(--lilac)}
+#inviteCrowd{background:#a2e8c3}
+#arenaCount{font-size:15px}
+#arenaNote{font-size:15px;line-height:1.6;margin:0 0 18px}
+#arenaGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:22px;align-items:start}
+.lane{border:var(--line);background:var(--lane);padding:18px 16px 22px;border-radius:25px;box-shadow:var(--lift);text-align:center;min-width:0}
+.lane.mine{background:#ffea98;order:-1}
+.lane:only-child{width:min(100%,570px);margin:auto}
+.laneTop{display:flex;align-items:center;gap:8px}
+.laneTop strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:18px}
+.laneTop span,.laneTop b{border:2px solid;border-radius:20px;background:#fffefa;padding:4px 10px;font-size:13px}
+.laneTop b{background:var(--ink);color:white;border-color:var(--ink)}
+.lane h3{font-size:21px;margin:16px 0 8px;overflow-wrap:anywhere}
+.lane .spinner{width:min(100%,38vh,330px);margin:auto}
+.lane .arenaDisc{transform-origin:0 0}
+.lane .outcome{font-size:18px;font-weight:700;margin:12px auto 0;padding:8px 15px;border-radius:20px;background:#fffefaad;width:fit-content;max-width:100%;overflow-wrap:anywhere}
+.lane .outcome.done{background:white}
+.arenaBtns{margin-top:16px;flex-wrap:wrap;gap:10px}
+.arenaBtns .primary{width:100%;height:48px}
+.arenaBtns button:disabled{opacity:.6}
+#arena .arenaBtns .pill{height:39px;font-size:14px}
+.lane .odds{margin:15px auto 0;width:100%;text-align:left}
+.arenaList{list-style:none;padding:0;margin:0;max-height:55dvh;overflow:auto}
+.arenaList li{padding:12px 0;border-bottom:1px dashed #ab9f8f;overflow-wrap:anywhere}
+.arenaList b{margin-right:12px;color:#6341ac}
+.arenaMode:fullscreen{overflow:auto;background:var(--paper)}
+@media(max-width:960px){
+  #arenaInvites{width:100%}
+  #arenaInvites .pill{flex:1}
+}
+@media(max-width:1100px){
+  body:not(.invited) .homeActions{gap:10px}
+  #multiplayer{height:46px;font-size:16px}
+}
+@media(max-width:680px){
+  body:not(.invited) .homeActions{margin:auto}
+  body:not(.invited) .intro p{margin:14px 0 19px}
+  .arenaMode .wrap{width:92%}
+  .arenaMode nav{gap:7px}
+  .arenaMode .brand{font-size:20px;gap:4px}
+  .arenaMode .brand svg{width:33px}
+  #arena .toolbar{gap:10px;margin:0 0 15px}
+  #arena .pill,#arenaCount{font-size:14px;padding:0 11px;height:42px;gap:4px}
+  #arena .toolbar h2{font-size:20px;letter-spacing:0}
+  #arenaNote{font-size:14px}
+  #arenaGrid{gap:18px}
+  .lane{padding:14px 12px 18px}
+}
+@media(max-width:380px){
+  #arena .pill,#arenaCount{font-size:13px;padding:0 8px}
+  #arena .toolbar h2{font-size:17px}
+  #arenaExit span{display:none}
+  #arena #arenaExit{width:40px}
+  #arenaCount{max-width:48%}
+  .arenaMode .liveBadge{font-size:12px;padding:6px 8px}
+}
+
 </style>
 </head>
 <body>
@@ -290,6 +359,7 @@ dialog{padding:22px}.result h3{font-size:28px}
 <div class="homeActions">
 <button class="primary enter" data-open="lucky">进入转盘<i data-icon="arrow"></i></button>
 <button class="pill" id="joinRoom" data-action="joinRoom" aria-haspopup="dialog"><i data-icon="people"></i>加入房间</button>
+<button class="pill" id="multiplayer" data-action="multiplayer" aria-haspopup="dialog"><i data-icon="people"></i>多人模式<small>一人一盘</small></button>
 </div>
 </div>
 <svg class="art" id="heroArt" viewBox="0 0 560 390" aria-hidden="true"></svg>
@@ -335,6 +405,19 @@ dialog{padding:22px}.result h3{font-size:28px}
 <details class="odds" id="watchOdds" hidden><summary>查看抽中概率</summary><div class="oddsList"></div></details>
 <button class="pill" id="leaveRoom" data-action="leaveRoom" hidden><i data-icon="back"></i>退出到首页</button>
 </div>
+</section>
+<section id="arena" hidden aria-label="多人模式">
+  <div class="toolbar">
+    <button class="pill" id="arenaExit" aria-label="退出房间"><i data-icon="back"></i><span>退出</span></button>
+    <h2 id="arenaTitle">多人模式</h2>
+    <button class="pill" id="arenaCount" aria-haspopup="dialog"><i data-icon="people"></i>房间人员</button>
+    <div id="arenaInvites" hidden>
+      <button class="pill" id="invitePlayers"><i data-icon="plus"></i>邀请玩家</button>
+      <button class="pill" id="inviteCrowd"><i data-icon="eye"></i>观众界面</button>
+    </div>
+  </div>
+  <p id="arenaNote" role="status"></p>
+  <div id="arenaGrid"></div>
 </section>
 </main>
 </div>
@@ -697,7 +780,8 @@ function spin(plan=null,guest=false){
       <button class="primary" data-action="spin">再转一次</button></div></div>`);
   });
 }
-function animate({from,selected,duration,start},weights,audible,finish){
+function animate({from,selected,duration,start},weights,audible,finish,disc=$('disc'),card=null){
+  const nextFrame=()=>{if(card)card.frame=requestAnimationFrame(update);else frame=requestAnimationFrame(update)};
   const slices=wheelSlices(weights);
   const end=(360-slices[selected].mid)%360;
   function underPointer(angle){
@@ -708,7 +792,6 @@ function animate({from,selected,duration,start},weights,audible,finish){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const length=5*360+(end-from+360)%360;
   let lastIndex=underPointer(from);
-  const disc=$('disc');
   disc.style.transform='rotate('+from+'deg)';
   if(audible)tick(560);
   function update(time){
@@ -717,11 +800,11 @@ function animate({from,selected,duration,start},weights,audible,finish){
     const index=underPointer(a);
     if(audible && !reduced && index!==lastIndex){tick(760);lastIndex=index}
     if(!reduced)disc.style.transform='rotate('+a+'deg)';
-    if(t<1){frame=requestAnimationFrame(update);return}
+    if(t<1){nextFrame();return}
     disc.style.transform='rotate('+end+'deg)';
     finish(end);
   }
-  frame=requestAnimationFrame(update);
+  nextFrame();
 }
 const closeButton='<button type="button" class="close" aria-label="关闭" data-action="close">'+icon('close')+'</button>';
 function heading(label){return '<div class="dialogHead"><h2 id="modalTitle">'+label+'</h2>'+closeButton+'</div>'}
@@ -731,7 +814,7 @@ function show(html){
   modal.scrollTop=0;
   if(sharing?.grants.size)publish();
 }
-function editor(w,switchAfterCreate=false){
+function editor(w,switchAfterCreate=false,onSave=null){
   show(heading(w?'编辑转盘':'新建转盘')+`
     <form id="editor">
       <label for="name">转盘名称</label>
@@ -751,7 +834,7 @@ function editor(w,switchAfterCreate=false){
       </div>
       <p role="alert" class="error" id="error"></p>
       <div class="actions">
-      ${w && w.id!=='lucky'?'<button type="button" class="danger" data-action="delete">删除转盘</button>':''}
+      ${w && !onSave && w.id!=='lucky'?'<button type="button" class="danger" data-action="delete">删除转盘</button>':''}
       <button class="primary" type="submit">${w?'保存修改':switchAfterCreate?'创建并切换':'创建并进入'}</button></div>
     </form>`);
   $('name').value=w?.name||'';
@@ -844,7 +927,8 @@ function editor(w,switchAfterCreate=false){
     if(w)Object.assign(w,{name,items,weights});
     else data.wheels.splice(1,0,{id,name,items,weights});
     save();
-    if(switchAfterCreate)switchWheel(id);
+    if(onSave)onSave(data.wheels.find(item=>item.id===id));
+    else if(switchAfterCreate)switchWheel(id);
     else go(id);
   };
 }
@@ -1324,12 +1408,394 @@ function paintView(state){
   ticket('观众席','转动中…');
   animate({...state,start:performance.now()-elapsed},weights,false,result);
 }
+
+// 多人模式。玩家链接额外包含报名和操作所需的密钥，观众只拿到观看密钥。
+const arenaPattern=/^#arena-([\w-]{43})\.([\w-]{87})(?:\.([\w-]{43}))?$/;
+const arenaInvite=arenaPattern.exec(location.hash);
+let arena=null;
+function arenaPick(invite,room=null){
+  const first=room?room.local:null;
+  const title=room?'更换我的转盘':invite?'加入多人模式':'多人模式';
+  const hint=room?'只有你的转盘会改变。':(invite?'选择你的转盘加入房间。':'选择你的转盘创建房间，再邀请好友。')+
+    '每人控制一个转盘，全场都能看到你选中的内容和结果。';
+  const choices=data.wheels.map((w,i)=>
+    '<button class="wheelChoice" data-pick="'+i+'" '+(w===first?'disabled aria-current="true"':'')+'>'+
+    svg(drawings[w.id]||drawings.custom)+'<span class="label"><strong>'+escapeText(w.name)+'</strong><small>'+
+    w.items.length+' 项 · '+escapeText(w.items.slice(0,3).join('、'))+'</small></span>'+
+    (w===first?'<span class="activeWheel">当前</span>':icon('arrow'))+'</button>').join('');
+  show(heading(title)+'<p class="guide">'+hint+'</p><div id="wheelList">'+choices+'</div>'+
+    '<button id="newInRoom" class="pill new">'+icon('plus')+'新建转盘</button>');
+  const choose=w=>{
+    modal.close();
+    if(room)arenaCommand(room,w);
+    else startArena(invite,w);
+  };
+  $('wheelList').onclick=e=>{
+    const button=e.target.closest('[data-pick]');
+    if(button && !button.disabled)choose(data.wheels[Number(button.dataset.pick)]);
+  };
+  $('newInRoom').onclick=()=>editor(null,false,choose);
+}
+function enterArena(invite){
+  if(invite[3])arenaPick(invite);
+  else startArena(invite,null);
+}
+function arenaWheel(w){
+  return {name:w.name,items:[...w.items],weights:[...weightsFor(w)]};
+}
+function cleanArenaWheel(w){
+  if(!w || typeof w.name!=='string' || !w.name.trim() || w.name.length>16 ||
+    !Array.isArray(w.items) || w.items.length<2 || w.items.length>maxOptions ||
+    !w.items.every(s=>typeof s==='string' && s.trim() && Array.from(s).length<=8) ||
+    new Set(w.items).size!==w.items.length || !validWeights(w.weights,w.items.length))return null;
+  return arenaWheel(w);
+}
+function arenaSeat(r,key,name,wheel){
+  const number=++r.next;
+  return {key,number,name:name||'玩家 '+number,wheel,turn:0,from:0,selected:-1,duration:0};
+}
+function arenaMove(r,seat,action,wheel){
+  if(!seat || seat.duration)return;
+  if(action==='change'){
+    const clean=cleanArenaWheel(wheel);
+    if(!clean)return;
+    Object.assign(seat,{wheel:clean,selected:-1,from:0});
+  }else if(action==='spin'){
+    seat.selected=pickIndex(seat.wheel.weights);
+    seat.duration=3650;
+    seat.start=performance.now();
+    setTimeout(()=>{
+      if(r.closed || r.players.get(seat.key)!==seat)return;
+      seat.from=(360-wheelSlices(seat.wheel.weights)[seat.selected].mid)%360;
+      seat.duration=0;
+      arenaPublish(r);
+    },seat.duration);
+  }else return;
+  seat.turn++;
+  arenaPublish(r);
+}
+// Every request is bound to its sender's page and the current turn of that page's wheel.
+async function openArenaPacket(aes,verify,payload){
+  const chunks=payload.split('.');
+  if(chunks.length!==2 || chunks[0].length!==86)throw Error();
+  const body=decode(chunks[1]);
+  if(!await crypto.subtle.verify(signature,verify,decode(chunks[0]),body))throw Error();
+  const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:body.slice(0,12)},aes,body.slice(12));
+  return JSON.parse(new TextDecoder().decode(raw));
+}
+async function arenaReceive(r,payload){
+  if(r.closed || payload.length>6000 || payload.length<190)return;
+  const text=payload.toString(),player=text[0]==='p',key=text.slice(1,88);
+  if(!/^[pv][\w-]{87}\./.test(text) || key===r.key)return;
+  const verify=await crypto.subtle.importKey('raw',decode(key),curve,false,['verify']);
+  const msg=await openArenaPacket(player?r.write:r.aes,verify,text.slice(89));
+  if(r.closed || !Number.isSafeInteger(msg.seq) || msg.seq<=(r.seen.get(key)||0))return;
+  const list=player?r.players:r.crowd;
+  if((player?r.crowd:r.players).has(key))return;
+  r.seen.set(key,msg.seq);
+  const seat=list.get(key);
+  if(msg.action==='leave'){
+    if(list.delete(key))arenaPublish(r);
+    return;
+  }
+  if(!seat){
+    if((msg.action!=='join' && (player || msg.action!=='ping')) || typeof msg.name!=='string' || Array.from(msg.name).length>12)return;
+    const name=cleanNickname(msg.name);
+    if(player){
+      const wheel=cleanArenaWheel(msg.wheel);
+      if(!wheel || r.players.size>=12)return;
+      list.set(key,arenaSeat(r,key,name,wheel));
+    }else{
+      if(list.size>=100)return;
+      list.set(key,{name:name||'观众 '+seatCode(decode(key).slice(1))});
+    }
+    list.get(key).last=performance.now();
+    arenaPublish(r);
+    return;
+  }
+  seat.last=performance.now();
+  if(msg.action==='join')arenaPublish(r);
+  else if(player && msg.turn===seat.turn)arenaMove(r,seat,msg.action,msg.wheel);
+}
+async function arenaSend(r,action,extra={}){
+  const msg={action,seq:++r.seq,...extra};
+  const body=await packet({aes:r.write||r.aes,privateKey:r.privateKey},msg);
+  if(!r.closed && r.client.connected)r.client.publish(r.topic+'/input',r.prefix+body);
+}
+function arenaJoin(r){
+  if(!r.host && r.client?.connected && !r.closed){
+    arenaSend(r,'join',{name:r.nickname,wheel:r.local?arenaWheel(r.local):undefined});
+  }
+}
+async function arenaPublish(r){
+  if(r.closed)return;
+  const players=Array.from(r.players.values(),s=>({
+    key:s.key,number:s.number,name:s.name,wheel:s.wheel,turn:s.turn,selected:s.selected,from:s.from,
+    duration:s.duration,elapsed:s.duration?performance.now()-s.start:0
+  }));
+  const state={seq:++r.seq,players,crowd:Array.from(r.crowd.values(),s=>s.name)};
+  arenaDraw(r,state);
+  if(r.client?.connected){
+    const text=await packet(r,state);
+    if(!r.closed && r.client.connected)r.client.publish(r.topic,text);
+  }
+}
+function arenaCommand(r,wheel){
+  const self=r.state?.players.find(s=>s.key===r.key);
+  if(!r.local || !self || self.duration || r.pending || !r.online || r.closed)return;
+  const action=wheel?'change':'spin',next=wheel?arenaWheel(wheel):undefined;
+  if(r.host){
+    if(wheel)r.local=wheel;
+    arenaMove(r,r.players.get(r.key),action,next);
+  }else{
+    r.pending={turn:self.turn,wheel,at:performance.now()};
+    arenaControls(r);
+    arenaSend(r,action,{turn:self.turn,wheel:next});
+  }
+}
+async function arenaSnapshot(r,payload){
+  if(r.closed || payload.length>65000)return;
+  const state=await openArenaPacket(r.aes,r.verify,payload.toString());
+  if(r.closed)return;
+  if(state.end){arenaStop(r,'房主已结束房间');return}
+  if(!Number.isSafeInteger(state.seq) || state.seq<=(r.state?.seq||0) ||
+    !Array.isArray(state.players) || !Array.isArray(state.crowd) || state.players.length>12 ||
+    !state.players.every(s=>cleanArenaWheel(s.wheel) && typeof s.name==='string' &&
+      typeof s.key==='string' && Number.isSafeInteger(s.number) && Number.isSafeInteger(s.turn) &&
+      Number.isInteger(s.selected) && s.selected>=-1 && s.selected<s.wheel.items.length &&
+      Number.isFinite(s.from) && Number.isFinite(s.elapsed) && [0,3650].includes(s.duration) &&
+      (!s.duration || s.selected>=0)) || !state.crowd.every(n=>typeof n==='string'))return;
+  r.last=performance.now();
+  const mine=state.players.find(s=>s.key===r.key);
+  if(r.pending && mine && mine.turn>r.pending.turn){
+    if(r.pending.wheel)r.local=r.pending.wheel;
+    r.pending=null;
+  }
+  r.online=true;
+  arenaDraw(r,state);
+}
+
+function arenaRoster(r){
+  const list=$('arenaList');
+  if(!list || !r.state)return;
+  list.innerHTML=r.state.players.map(s=>'<li><b>'+(s.number===1?'房主':'玩家 '+s.number)+'</b>'+
+    escapeText(s.name)+(s.key===r.key?'（我）':'')+'</li>').join('')+
+    r.state.crowd.map(name=>'<li><b>观众</b>'+escapeText(name)+'</li>').join('');
+}
+function arenaControls(r){
+  const me=r.state?.players.find(s=>s.key===r.key);
+  const active=r.online && !r.closed;
+  const label=r.closed?'已结束':active?'已连接':r.state?'重连中':'连接中';
+  watchStatus(label,active);
+  $('arenaInvites').hidden=!r.host || r.closed;
+  const note=r.closed?r.reason:!active?(performance.now()-r.last>13000?'暂时连不上房间，请确认房主在线、链接有效，或换个网络重试。':'正在连接房间…'):
+    !r.local?'观众席 · 可同时观看所有玩家的转盘和结果。':
+    !me?(r.state.players.length>=12?'玩家已满，正在观战。有空位时将自动加入。':'正在加入房间…'):
+    r.host?'你是房主，请保持此页打开。每位玩家可以独立转动自己的转盘。':'你的转盘排在最前面。随时可以转动，不用等其他人。';
+  if($('arenaNote').textContent!==note)$('arenaNote').textContent=note;
+  const spin=$('arenaSpin');
+  if(spin){
+    const busy=!active || !me || !!me.duration || !!r.pending;
+    document.querySelectorAll('.arenaBtns button').forEach(b=>b.disabled=busy);
+    const text=me?.duration?'转动中…':r.pending?'正在同步…':'开始转动';
+    if(spin.textContent!==text)spin.textContent=text;
+  }
+}
+function arenaCard(r,s){
+  const el=document.createElement('article'),mine=s.key===r.key && !!r.local;
+  el.className='lane'+(mine?' mine':'');
+  el.style.setProperty('--lane',['#ffdfd3','#dcceff','#bfead8','#ffe0f1'][(s.number-1)%4]);
+  el.dataset.seat=s.number;
+  el.innerHTML='<div class="laneTop"><span>'+(s.number===1?'房主':s.number+' 号')+'</span><strong><bdi>'+
+    escapeText(s.name)+'</bdi></strong>'+(mine?'<b>我的转盘</b>':'')+'</div><h3></h3>'+
+    '<div class="spinner"></div><p aria-live="polite" class="outcome"></p>'+
+    (mine?'<div class="arenaBtns"><button class="primary" id="arenaSpin">开始转动</button>'+
+      '<button class="pill" id="arenaSwap">'+icon('swap')+'更换转盘</button>'+
+      '<button class="pill" id="arenaEdit">'+icon('edit')+'编辑</button></div>':'')+
+    '<details class="odds" id="laneOdds'+s.number+'"><summary>查看抽中概率</summary><div class="oddsList"></div></details>';
+  $('arenaGrid').append(el);
+  if(mine){
+    $('arenaSpin').onclick=()=>arenaCommand(r);
+    $('arenaSwap').onclick=()=>arenaPick(null,r);
+    $('arenaEdit').onclick=()=>editor(r.local,false,w=>{modal.close();arenaCommand(r,w)});
+  }
+  return {el,mine,frame:0};
+}
+function arenaDraw(r,state){
+  r.state=state;
+  for(const [key,card] of r.cards){
+    if(!state.players.some(s=>s.key===key && String(s.number)===card.el.dataset.seat)){
+      cancelAnimationFrame(card.frame);
+      card.el.remove();
+      r.cards.delete(key);
+    }
+  }
+  for(const s of state.players){
+    let card=r.cards.get(s.key);
+    if(!card){
+      card=arenaCard(r,s);
+      r.cards.set(s.key,card);
+    }
+    if(card.turn===s.turn && card.duration===s.duration)continue;
+    const el=card.el,w=s.wheel,stamp=JSON.stringify(w),result=el.querySelector('.outcome');
+    cancelAnimationFrame(card.frame);
+    if(card.stamp!==stamp){
+      el.querySelector('h3').textContent=w.name;
+      el.querySelector('.spinner').innerHTML=wheelMarkup(w.items,w.weights).replace('id="disc"','class="arenaDisc"');
+      showOdds('laneOdds'+s.number,w.items,w.weights);
+      card.stamp=stamp;
+    }
+    const disc=el.querySelector('.arenaDisc');
+    const done=()=>{
+      result.classList.toggle('done',s.selected>=0);
+      result.textContent=s.selected<0?'等待转动':'抽中「'+w.items[s.selected]+'」';
+    };
+    if(s.duration){
+      result.classList.remove('done');
+      result.textContent='转动中…';
+      animate({...s,start:performance.now()-s.elapsed},w.weights,card.mine,done,disc,card);
+    }else{
+      disc.style.transform='rotate('+s.from+'deg)';
+      done();
+      if(card.mine && s.selected>=0 && card.turn!==undefined){
+        data.history.unshift({name:w.name,item:w.items[s.selected],time:Date.now()});
+        data.history.length=Math.min(data.history.length,100);
+        save();
+        tick(980,.28);
+      }
+    }
+    card.turn=s.turn;
+    card.duration=s.duration;
+  }
+  const count=state.players.length+' 玩家 · '+state.crowd.length+' 观众';
+  if($('arenaCount').textContent!==count)$('arenaCount').textContent=count;
+  $('arenaCount').setAttribute('aria-label','房间人员，'+count);
+  arenaRoster(r);
+  arenaControls(r);
+}
+function arenaShare(r,player){
+  const url=player?r.playerLink:r.viewLink,local=location.protocol==='file:';
+  let image='';
+  if(!local && typeof qrcode==='function'){
+    const qr=qrcode(0,'M');
+    qr.addData(url);
+    qr.make();
+    image='<img class="qr" alt="扫码加入" src="'+qr.createDataURL(6)+'">';
+  }
+  show(heading(player?'邀请玩家':'观众界面')+image+
+    '<p class="guide">'+(player?'拿到玩家链接的好友可以加入并控制自己的转盘。最多 12 位玩家，含房主。':'观众链接只允许观看所有转盘和结果，不占玩家位置。')+
+    (local?'请让好友在分享版首页点「加入房间」，粘贴下方邀请码。':'')+'</p>'+
+    '<div class="shareUrl"><input id="watchUrl" readonly aria-label="邀请链接" value="'+escapeText(local?url.slice(url.indexOf('#')):url)+'">'+
+    '<button class="pill" id="copyLink" data-action="copy">复制'+(local?'邀请码':'链接')+'</button></div>'+
+    '<p id="shareStatus" class="shareStatus">请只发给受邀好友，房内请勿分享敏感内容。</p>'+
+    (!player?'<div class="actions"><button id="arenaScreen" class="primary">打开观众窗口</button></div>':''));
+  if(!player)$('arenaScreen').onclick=()=>{window.open(url,'_blank','noopener');modal.close()};
+}
+function arenaStop(r,reason){
+  if(r.closed)return;
+  r.closed=true;
+  r.reason=reason;
+  clearInterval(r.timer);
+  r.client?.end(r.host?r.topic:r.topic+'/input',r.bye);
+  for(const card of r.cards.values())cancelAnimationFrame(card.frame);
+  modal.close();
+  if(reason){
+    $('arenaExit').querySelector('span').textContent='首页';
+    arenaControls(r);
+  }
+}
+function arenaPulse(r){
+  const now=performance.now();
+  if(r.host){
+    for(const list of [r.players,r.crowd]){
+      for(const [key,s] of list)if(key!==r.key && now-s.last>25000)list.delete(key);
+    }
+    arenaPublish(r);
+  }else{
+    if(now-r.last>10500)r.online=false;
+    if(r.pending && now-r.pending.at>6500)r.pending=null;
+    if(!r.online || (r.local && !r.state?.players.some(s=>s.key===r.key)))arenaJoin(r);
+    else if(r.client.connected)arenaSend(r,'ping',{name:r.nickname});
+    arenaControls(r);
+  }
+}
+async function startArena(invite,wheel){
+  if(arena)return;
+  modal.close();
+  const r=arena={host:!invite,local:wheel,nickname,players:new Map(),crowd:new Map(),seen:new Map(),
+    seq:0,next:0,cards:new Map(),last:performance.now()};
+  document.title='转转乐 · '+(wheel?'多人模式':'多人观战');
+  document.body.classList.remove('invited');
+  document.body.classList.add('arenaMode');
+  $('home').hidden=$('nickname').hidden=document.querySelector('[data-action="history"]').hidden=true;
+  $('arena').hidden=$('liveStatus').hidden=false;
+  $('sound').hidden=!wheel;
+  soundButton();
+  $('full').hidden=!document.fullscreenEnabled || !!wheel;
+  $('arenaTitle').textContent=wheel?'多人模式':'多人观战';
+  $('arenaExit').querySelector('span').textContent=r.host?'结束':'退出';
+  $('arenaExit').onclick=()=>{
+    const exit=()=>{
+      arenaStop(r);
+      history.replaceState(null,'',location.href.split('#')[0]);
+      location.reload();
+    };
+    if(r.host && !r.closed)confirmAction('结束多人房间？','所有玩家和观众都会离开本次房间。',exit);
+    else exit();
+  };
+  document.querySelector('.brand').disabled=true;
+  $('arenaCount').onclick=()=>{
+    show(heading('房间人员')+'<ul id="arenaList" class="arenaList"></ul>');
+    arenaRoster(r);
+  };
+  $('invitePlayers').onclick=()=>arenaShare(r,true);
+  $('inviteCrowd').onclick=()=>arenaShare(r,false);
+  window.addEventListener('pagehide',()=>arenaStop(r,'已离开房间'));
+  window.scrollTo(0,0);
+  arenaControls(r);
+  try{
+    const keys=await crypto.subtle.generateKey(curve,false,['sign','verify']);
+    r.key=encode(await crypto.subtle.exportKey('raw',keys.publicKey));
+    r.privateKey=keys.privateKey;
+    const secret=token=>token?crypto.subtle.importKey('raw',decode(token),'AES-GCM',false,['encrypt','decrypt']):
+      crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+    r.aes=await secret(invite?.[1]);
+    if(wheel)r.write=await secret(invite?.[3]);
+    r.topic=await topicFor(decode(r.host?r.key:invite[2]))+'/arena';
+    if(r.host){
+      const token=async key=>encode(await crypto.subtle.exportKey('raw',key));
+      r.viewLink=location.href.split('#')[0]+'#arena-'+await token(r.aes)+'.'+r.key;
+      r.playerLink=r.viewLink+'.'+await token(r.write);
+      r.players.set(r.key,arenaSeat(r,r.key,nickname,arenaWheel(wheel)));
+      r.bye=await packet(r,{end:true});
+      arenaPublish(r);
+    }else{
+      r.verify=await crypto.subtle.importKey('raw',decode(invite[2]),curve,false,['verify']);
+      r.prefix=(wheel?'p':'v')+r.key+'.';
+      r.bye=r.prefix+await packet({aes:r.write||r.aes,privateKey:r.privateKey},{action:'leave',seq:Number.MAX_SAFE_INTEGER});
+    }
+    if(r.closed)return;
+    if(!window.mqtt?.connect)throw Error();
+    const sub=r.host?r.topic+'/input':r.topic;
+    r.client=connect(sub,()=>{
+      if(r.closed)return;
+      if(r.host){r.online=true;arenaPublish(r)}
+      else arenaJoin(r);
+    },()=>{r.online=false;arenaControls(r)},(topic,payload)=>{
+      if(topic!==sub || r.closed)return;
+      const task=r.host?arenaReceive(r,payload):arenaSnapshot(r,payload);
+      task.catch(()=>{}); // Ignore malformed or unrelated relay traffic.
+    });
+    r.timer=setInterval(()=>arenaPulse(r),4000);
+  }catch{arenaStop(r,'无法连接多人房间，请检查邀请链接并使用支持加密的新版浏览器。')}
+}
+
 function joinRoom(){
   show(heading('加入房间')+
     '<form id="joinForm"><label for="roomLink">好友的邀请链接</label>'+
-    '<input id="roomLink" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" enterkeyhint="go" placeholder="粘贴完整的观众链接" aria-describedby="joinError">'+
+    '<input id="roomLink" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" enterkeyhint="go" placeholder="粘贴玩家或观众邀请链接" aria-describedby="joinError">'+
     '<p class="error" id="joinError" role="alert"></p>'+
-    '<p class="guide">支持实时观看和单轮定时分享。实时观看将使用'+
+    '<p class="guide">支持多人模式、实时观看和单轮定时分享。进房将使用'+
     (nickname?'昵称「<bdi>'+escapeText(nickname)+'</bdi>」':'临时编号')+'。</p>'+
     '<div class="actions"><button class="primary" type="submit">加入房间'+icon('arrow')+'</button></div></form>');
   const field=$('roomLink'),error=$('joinError');
@@ -1346,11 +1812,13 @@ function joinRoom(){
         if(!['http:','https:'].includes(url.protocol))throw Error();
         hash=url.hash;
       }
+      const team=arenaPattern.exec(hash);
+      if(team){enterArena(team);return}
       live=watchPattern.exec(hash);
       if(!live)readRound(hash);
     }catch{
       field.setAttribute('aria-invalid','true');
-      error.textContent=text?'邀请链接无效，请复制包含 #watch- 或 #round- 的完整链接。':'请先粘贴好友发来的邀请链接。';
+      error.textContent=text?'邀请链接无效，请复制包含 #arena-、#watch- 或 #round- 的完整链接。':'请先粘贴好友发来的邀请链接。';
       field.focus();
       return;
     }
@@ -1371,11 +1839,17 @@ function invitationHome(){
   document.querySelector('.collection').hidden=true;
   document.querySelector('.brand').disabled=true;
   const hero=document.querySelector('.hero'),enter=hero.querySelector('.enter');
-  $('joinRoom').hidden=true;
+  $('multiplayer').hidden=$('joinRoom').hidden=true;
   delete hero.dataset.open;
   delete enter.dataset.open;
   hero.querySelector('.intro p').textContent='好友邀请你看转盘，可先在右上角设置昵称';
   enter.innerHTML='进入房间'+icon('arrow');
+  if(arenaInvite){
+    hero.querySelector('.intro p').textContent=arenaInvite[3]?'好友邀请你加入多人模式，每人一个转盘':'好友邀请你观看多人转盘';
+    enter.innerHTML=(arenaInvite[3]?'选择转盘加入':'进入观众界面')+icon('arrow');
+    enter.onclick=()=>enterArena(arenaInvite);
+    return;
+  }
   enter.onclick=()=>{
     if($('home').hidden)return;
     try{history.replaceState({watching:true},'')}catch{}
@@ -1510,6 +1984,7 @@ function watch(){
   window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 }
 const actions={
+  multiplayer:()=>arenaPick(null),
   chooseWheel,
   joinRoom,
   nickname:editNickname,leaveRoom,
@@ -1538,7 +2013,7 @@ document.addEventListener('click',event=>{
   else if(btn.dataset.action)actions[btn.dataset.action]();
 });
 window.addEventListener('hashchange',()=>{
-  if(watching || /^#(watch|round)-/.test(location.hash))location.reload();
+  if(arena || arenaInvite || watching || /^#(watch|round|arena)-/.test(location.hash))location.reload();
   else route();
 });
 loadNickname();
@@ -1546,7 +2021,7 @@ window.addEventListener('storage',event=>{
   if(!$('home').hidden && !modal.open && (event.key===nicknameKey || !event.key))loadNickname();
 });
 if(timedLink || (watching && history.state?.watching))watch();
-else if(watching)invitationHome();
+else if(arenaInvite || watching)invitationHome();
 else{
   window.addEventListener('pagehide',stopSharing);
   soundButton();
