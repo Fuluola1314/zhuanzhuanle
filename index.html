@@ -407,6 +407,35 @@ body:not(.invited) .intro p{margin:16px 0 22px}
 .handCards span[data-type="equal"]{background:#bcebd6}
 .handCards span.absent{background:#f3f0ec;color:#796f66}
 #arena .arenaBtns #useProp{height:40px}
+#roundSteps{display:grid;width:100%;gap:4px;grid-template-columns:1fr 1fr 1.55fr 1fr 1.55fr 1fr}
+#roundSteps span{background:#fffaf4a8;color:#72677c;text-align:center;padding:7px 0;border-radius:10px;font-size:14px;font-weight:bold}
+#roundSteps .past{background:#bcebd6;color:#225840}
+#roundSteps [aria-current]{box-shadow:inset 0 0 0 2px var(--ink);background:#ffdf86;color:var(--ink)}
+#roundResults{width:100%;background:#fffefa;border:2px solid;border-radius:14px;padding:4px 14px}
+#roundResults div{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:10px 0;overflow-wrap:anywhere}
+#roundResults div+div{border-top:1px dashed #bcac98}
+#roundResults bdi{margin-right:auto}
+#roundResults small{color:#655a52}
+.attrBadge.waived{background:#a2e8c3}
+.playActions{display:flex;gap:8px;align-items:center}
+.playActions:has(#finishCards[hidden]){display:none}
+#arena .playActions #useProp{font-size:clamp(13px,4vw,15px);padding:0 4px;flex:1}
+#arena .playActions #finishCards{width:auto;min-width:64px;height:40px;font-size:16px;padding:0 14px}
+.handCards:has(span:nth-child(4)){display:grid;grid-template-columns:1fr 1fr}
+.cardFlight{position:absolute;z-index:2;pointer-events:none;border:3px solid;border-radius:10px;display:grid;place-items:center;width:48px;height:58px;font-size:23px;font-weight:900;background:#ffda73;box-shadow:2px 4px var(--ink);animation:flyCard var(--beat) ease-in-out var(--offset) both}
+.cardFlight[data-type=skip]{background:#ffb59d}
+.cardFlight[data-type=equal]{background:#a2e8c3}
+.cardFlight[data-type=shield],.deckRow b[data-type=shield],.propChoice[data-card=shield] b,.handCards span[data-type=shield]:not(.absent){background:#b1deff}
+@keyframes flyCard{
+  0%{opacity:0;left:50%;top:70%;transform:translate(-50%,-50%) rotate(-20deg) scale(.5)}
+  20%{opacity:1;left:50%;top:51%;transform:translate(-50%,-50%) rotate(-10deg) scale(1.25)}
+  52%{transform:translate(-50%,-50%) scale(.95);box-shadow:0 0 0 0 #fff}
+  64%{transform:translate(-50%,-50%) scale(1.13);box-shadow:0 0 0 12px #fff9}
+  80%{opacity:1}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(.9);box-shadow:0 0 0 28px #fff0}
+}
+@media(prefers-reduced-motion:reduce){.cardFlight{animation:none;transform:translate(-50%,-50%)}}
+@media(max-width:430px){#roundSteps{gap:2px}#roundSteps span{font-size:12px}#roundProgress{font-size:13px}}
 #propChoices .stock{margin-left:auto;font-weight:bold;white-space:nowrap}
 @media(max-width:590px){
   .lobbyIntro{flex-direction:column;gap:4px;padding:15px 16px 18px;text-align:center}
@@ -602,6 +631,8 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
   </section>
   <div id="roundBar" hidden>
     <strong id="roundTitle"></strong><span id="roundProgress" role="status"></span>
+    <div id="roundSteps"></div>
+    <section id="roundResults" hidden aria-label="本轮结果"></section>
     <button id="nextRound" class="primary" hidden>开始下一轮</button>
   </div>
   <div id="arenaGrid"></div>
@@ -1145,7 +1176,7 @@ function editor(w,switchAfterCreate=false,onSave=null){
   };
 }
 function records(){
-  const list=data.history.map(row=>`<li><span>${escapeText(row.name)}<time>${new Date(row.time).toLocaleString('zh-CN',{hour12:false})}</time></span><strong>${escapeText(row.item)}${attrBadge(row.attribute)}</strong></li>`).join('');
+  const list=data.history.map(row=>`<li><span>${escapeText(row.name)}<time>${new Date(row.time).toLocaleString('zh-CN',{hour12:false})}</time></span><strong>${escapeText(row.item)}${resultBadge(row.attribute,row.waived)}</strong></li>`).join('');
   show(heading('抽选记录')+(list?
     `<ul class="history">${list}</ul><div class="actions"><button class="pill" data-action="clear">清空记录</button></div>`
     :'<p class="empty">还没有抽选记录，去转一次吧！</p>'));
@@ -1674,15 +1705,23 @@ function cleanArenaWheel(w){
 const propTypes={
   double:{title:'加倍卡',description:'一个选项的权重变为两倍',mark:'×2'},
   skip:{title:'排除卡',description:'本轮排除一个选项',mark:'−1'},
-  equal:{title:'等权卡',description:'所有正权重选项机会相同',mark:'＝'}
+  equal:{title:'等权卡',description:'所有正权重选项机会相同',mark:'＝'},
+  shield:{title:'免罚卡',description:'转动后结算，抽到惩罚时免罚',mark:'免',after:true}
 };
-function allowedProp(wheel,prop){
+function hasShield(s){return s.plays.some(c=>c.type==='shield')}
+function resultBadge(attribute,waived){
+  return waived?'<span class="attrBadge waived">已免罚</span>':attrBadge(attribute);
+}
+function allowedProp(wheel,prop,plays=[]){
   if(!prop || !Object.hasOwn(propTypes,prop.type) || typeof prop.type!=='string')return false;
+  if(prop.type==='shield')return !plays.some(c=>c.type==='shield') &&
+    wheel.weights.some((n,i)=>n>0 && wheel.attributes?.[i]==='惩罚');
   const active=wheel.weights.filter(x=>x>0);
   if(prop.type==='equal')return new Set(active).size>1;
   return active.length>1 && Number.isInteger(prop.index) && wheel.weights[prop.index]>0;
 }
 function applyProp(wheel,{type,index}){
+  if(propTypes[type].after)return wheel;
   const weights=wheel.weights.map((w,i)=>type==='equal'?Number(w>0):i!==index?w:type==='double'?w*2:0);
   return {...wheel,weights};
 }
@@ -1697,24 +1736,26 @@ function useRule(deck){
   return limit?'每人每轮转一次，转动前最多用 '+limit+' 张卡。':'每人每轮转一次，本局不能用卡。';
 }
 function canPlay(seat,deck,prop){
-  return (seat.plays?.length||0)<roundUse(deck) && allowedProp(roundWheel(seat),prop) && seat.hand?.includes(prop.type);
+  return !seat.ended && seat.plays.length<roundUse(deck) && allowedProp(roundWheel(seat),prop,seat.plays) && seat.hand?.includes(prop.type);
 }
 // Send single plays in the original format. For long sequences, signed one-based
 // indices keep room snapshots small (+ double, - exclude, 0 equal).
 function packPlays({plays,...seat}){
   if(plays.length<=1)return {...seat,prop:plays[0]||null};
-  return {...seat,moves:plays.map(c=>c.type==='equal'?0:(c.index+1)*(c.type==='double'?1:-1))};
+  return {...seat,moves:plays.map(c=>c.type==='shield'?maxOptions+1:c.type==='equal'?0:(c.index+1)*(c.type==='double'?1:-1))};
 }
 function readPlays(seat,deck){
   const {moves,prop}=seat;
   if(moves!==undefined && (prop || !Array.isArray(moves) || moves.length>roundUse(deck) ||
-    !moves.every(i=>Number.isInteger(i) && Math.abs(i)<=seat.wheel.items.length)))return false;
-  const plays=moves?moves.map(i=>i===0?{type:'equal',index:null}:
+    !moves.every(i=>Number.isInteger(i) && (i===maxOptions+1 || Math.abs(i)<=seat.wheel.items.length))))return false;
+  const plays=moves?moves.map(i=>i===maxOptions+1?{type:'shield',index:null}:i===0?{type:'equal',index:null}:
     {type:i>0?'double':'skip',index:Math.abs(i)-1}):prop?[prop]:[];
   if(plays.length>roundUse(deck))return false;
   let wheel=seat.wheel;
+  const checked=[];
   for(const card of plays){
-    if(!allowedProp(wheel,card))return false;
+    if(!allowedProp(wheel,card,checked))return false;
+    checked.push(card);
     wheel=applyProp(wheel,card);
   }
   seat.plays=plays;
@@ -1723,7 +1764,7 @@ function readPlays(seat,deck){
 function propLabel(s){
   const groups=[];
   for(const c of s.plays){
-    const label=propTypes[c.type].title+(c.type==='equal'?'':' · '+s.wheel.items[c.index]);
+    const label=propTypes[c.type].title+(c.index==null?'':' · '+s.wheel.items[c.index]);
     if(groups.at(-1)?.label===label)groups.at(-1).count++;
     else groups.push({label,count:1});
   }
@@ -1755,8 +1796,19 @@ function validDeck(d){
     Number.isInteger(roundUse(d)) && roundUse(d)>=0 && roundUse(d)<=maxHandLimit &&
     validCounts(d.start,handLimit(d)) && validWeights(d.weights,deckTypes.length);
 }
-const decks=Array.isArray(data.decks)?data.decks.filter(validDeck):[];
-if(!decks.length)decks.push({name:'经典卡组',start:[1,1,1],weights:[1,1,1]});
+function newDeckConfig(name=''){
+  return {name,start:[1,1,1,0],weights:[1,1,1,1]};
+}
+function upgradeDeck(d){
+  if(Array.isArray(d?.start) && Array.isArray(d.weights) && d.start.length===3 && d.weights.length===3){
+    // Preserve custom decks. Only the untouched built-in preset gains a fourth draw type.
+    const classic=d.name==='经典卡组' && d.start.every(n=>n===1) && d.weights.every(n=>n===1);
+    return {...d,start:[...d.start,0],weights:[...d.weights,classic?1:0]};
+  }
+  return d;
+}
+const decks=Array.isArray(data.decks)?data.decks.map(upgradeDeck).filter(validDeck):[];
+if(!decks.length)decks.push(newDeckConfig('经典卡组'));
 data.decks=decks;
 function deckStart(deck){
   return deckTypes.flatMap((type,i)=>Array(deck.start[i]).fill(type));
@@ -1796,7 +1848,7 @@ function resizeOpening(mix,size){
   return counts;
 }
 function deckEditor(index=-1,room=null){
-  const current=decks[index],d=current||{name:'',start:[1,1,1],weights:[1,1,1]};
+  const current=decks[index],d=current||newDeckConfig();
   const row=deckTypes.map((type,i)=>{
     const label=propTypes[type].title;
     return '<div class="deckRow"><strong><b data-type="'+type+'">'+propTypes[type].mark+'</b>'+label+'</strong>'+
@@ -1813,7 +1865,7 @@ function deckEditor(index=-1,room=null){
       deckStepper('roundUse','每轮用牌',roundUse(d),0,'每人上限 · 0 张禁用')+'</div>'+
     '<div class="deckRow deckHead"><span>道具卡</span><span>起手</span><span>抽牌权重</span><span>概率</span></div>'+row+
     '<p class="deckTotal" id="deckTotal" role="status"></p>'+
-    '<p class="guide">起手按比例分配，也可单独修改。按权重抽牌，满手停抽。转动前可连续用牌，按顺序生效。</p>'+
+    '<p class="guide">第二轮起按权重抽牌，满手停抽。免罚卡在转动前打出，抽到「惩罚」时免罚。其余卡在转动前结算。</p>'+
     '<p class="error" id="deckError" role="alert"></p><div class="actions">'+
     (current && decks.length>1?'<button class="danger" type="button" id="deleteDeck">删除卡组</button>':'')+
     '<button type="submit" class="primary">'+(room?'保存并选用':'保存卡组')+'</button></div></form>');
@@ -1945,14 +1997,41 @@ function dealHand(s,deck,initial=false){
     s.deal=amount===1?s.hand[s.hand.length-1]:counts;
   }
 }
-function startPropGame(r){
-  if(!r.props || !r.host || !r.online || r.closed || r.roundNo!==0)return;
-  r.roundNo=1;
-  for(const s of r.players.values()){
-    dealHand(s,r.deck,true);
-    s.turn++;
+const roundPhases={deal:'发牌',play:'用牌',before:'转前结算',spin:'转盘',after:'转后结算',result:'结果'};
+function phaseChange(r,phase,ms=0,next){
+  clearTimeout(r.phaseTimer);
+  r.phase=phase;
+  r.phaseStart=performance.now();
+  r.phaseMs=ms;
+  if(next)r.phaseTimer=setTimeout(()=>{
+    if(r.closed || r.phase!==phase)return;
+    phaseChange(r,next);
+    arenaPublish(r);
+  },ms);
+}
+function advanceRound(r){
+  const seats=[...r.players.values()].filter(s=>!s.waiting);
+  if(!seats.length)return;
+  if(r.phase==='play' && seats.every(s=>s.ended)){
+    const beats=Math.max(...seats.map(s=>preEffects(s).length));
+    phaseChange(r,'before',beats?Math.min(15000,beats*1750):650,'spin');
+  }else if(r.phase==='spin' && roundProgress(seats).complete){
+    for(const s of seats)s.waived=hasShield(s) && s.wheel.attributes?.[s.selected]==='惩罚';
+    phaseChange(r,'after',seats.some(hasShield)?2300:750,'result');
   }
+}
+function beginRound(r){
+  r.roundNo++;
+  for(const s of r.players.values()){
+    dealHand(s,r.deck,r.roundNo===1);
+    Object.assign(s,{waiting:false,plays:[],ended:!roundUse(r.deck) || !s.hand.length,
+      waived:false,selected:-1,from:0,turn:s.turn+1});
+  }
+  phaseChange(r,'deal',950,'play');
   arenaPublish(r);
+}
+function startPropGame(r){
+  if(r.props && r.host && r.online && !r.closed && !r.roundNo)beginRound(r);
 }
 // Only the intended player page can open its hand in the shared snapshot.
 const handAlgorithm={name:'RSA-OAEP',hash:'SHA-256'};
@@ -1987,13 +2066,7 @@ async function readHand(r,me,deck){
   Object.assign(me,r.myHand);
 }
 function startNextRound(r){
-  if(!r.props || !r.host || !r.online || r.closed || !r.roundNo || !roundProgress([...r.players.values()]).complete)return;
-  r.roundNo++;
-  for(const s of r.players.values()){
-    dealHand(s,r.deck);
-    Object.assign(s,{waiting:false,plays:[],selected:-1,from:0,turn:s.turn+1});
-  }
-  arenaPublish(r);
+  if(r.props && r.host && r.online && !r.closed && r.phase==='result')beginRound(r);
 }
 
 function arenaSeat(r,key,name,wheel){
@@ -2009,11 +2082,16 @@ function arenaMove(r,seat,action,wheel,prop){
     arenaPublish(r);
     return;
   }
-  if(r.props && (action==='change' || seat.selected>=0))return;
-  if(action==='card'){
+  if(r.props && (seat.selected>=0 || (action==='spin'?r.phase!=='spin':
+    r.phase!=='play' || seat.ended || !['card','finish'].includes(action))))return;
+  if(action==='finish'){
+    if(!r.props)return;
+    seat.ended=true;
+  }else if(action==='card'){
     if(!r.props || !canPlay(seat,r.deck,prop))return;
     seat.hand.splice(seat.hand.indexOf(prop.type),1);
-    seat.plays.push({type:prop.type,index:prop.type==='equal'?null:prop.index});
+    seat.plays.push({type:prop.type,index:['equal','shield'].includes(prop.type)?null:prop.index});
+    seat.ended=seat.plays.length>=roundUse(r.deck) || !seat.hand.length;
   }else if(action==='change'){
     const clean=cleanArenaWheel(wheel);
     if(!clean)return;
@@ -2098,12 +2176,15 @@ function arenaJoin(r){
 }
 async function arenaPublish(r){
   if(r.closed)return;
+  if(r.props && r.roundNo)advanceRound(r);
   const players=Array.from(r.players.values(),s=>({
     key:s.key,number:s.number,name:s.name,wheel:s.wheel,turn:s.turn,selected:s.selected,from:s.from,
-    ...(r.props?{waiting:s.waiting,plays:[...s.plays],ready:s.ready,cardCount:s.hand.length}:{}),
+    ...(r.props?{waiting:s.waiting,ended:s.ended,waived:s.waived,plays:[...s.plays],ready:s.ready,cardCount:s.hand.length}:{}),
     duration:s.duration,elapsed:s.duration?performance.now()-s.start:0
   }));
-  const state={seq:++r.seq,roundNo:r.roundNo,deck:r.deck,players,crowd:Array.from(r.crowd.values(),s=>s.name)};
+  const state={seq:++r.seq,roundNo:r.roundNo,deck:r.deck,players,
+    ...(r.props?{phase:r.phase,phaseMs:r.phaseMs,phaseElapsed:r.phaseMs?performance.now()-r.phaseStart:0}:{}),
+    crowd:Array.from(r.crowd.values(),s=>s.name)};
   const local=r.players.get(r.key);
   const privatePlayers=r.props?players.map(s=>s.key===r.key?{...s,hand:[...local.hand],deal:local.deal}:s):players;
   arenaDraw(r,{...state,players:privatePlayers});
@@ -2118,12 +2199,14 @@ async function arenaPublish(r){
     if(!r.closed && r.client.connected)r.client.publish(r.topic,text);
   }
 }
-function arenaCommand(r,wheel,prop){
+function arenaCommand(r,wheel,prop,finish=false){
   const self=r.state?.players.find(s=>s.key===r.key);
   if(!r.playing || !self || self.duration || r.pending || !r.online || r.closed)return;
   if(r.props && (wheel || !r.state.roundNo || self.waiting || self.selected>=0))return;
   if(prop && (!r.props || !canPlay(self,r.state.deck,prop)))return;
-  const action=prop?'card':wheel?'change':'spin',next=wheel?arenaWheel(wheel):undefined;
+  if(finish && (!r.props || self.ended))return;
+  if(r.props && r.state.phase!==(finish || prop?'play':'spin'))return;
+  const action=finish?'finish':prop?'card':wheel?'change':'spin',next=wheel?arenaWheel(wheel):undefined;
   if(r.host){
     if(wheel)r.local=wheel;
     arenaMove(r,r.players.get(r.key),action,next,prop);
@@ -2138,6 +2221,8 @@ async function arenaSnapshot(r,payload){
   const state=await openArenaPacket(r.aes,r.verify,payload.toString());
   if(r.closed)return;
   if(state.end){arenaStop(r,'房主已结束房间');return}
+  if(r.props && state.roundNo && (!Object.hasOwn(roundPhases,state.phase) ||
+    !Number.isFinite(state.phaseMs) || !Number.isFinite(state.phaseElapsed)))return;
   if(r.props && (!validDeck(state.deck) || !state.players?.length || !Number.isSafeInteger(state.roundNo) || state.roundNo<0))return;
   if(!Number.isSafeInteger(state.seq) || state.seq<=(r.state?.seq||0) ||
     !Array.isArray(state.players) || !Array.isArray(state.crowd) || state.players.length>12 ||
@@ -2203,7 +2288,7 @@ function renderHand(me,deck){
 
 function chooseProp(r){
   const seat=r.state.players.find(s=>s.key===r.key);
-  if(!seat || seat.waiting || seat.selected>=0 || r.pending)return;
+  if(!seat || seat.waiting || seat.ended || r.state.phase!=='play' || r.pending)return;
   const left=roundUse(r.state.deck)-seat.plays.length;
   if(left<=0)return;
   const w=roundWheel(seat);
@@ -2211,25 +2296,26 @@ function chooseProp(r){
     escapeText(item)+attrText(w.attributes?.[index])+' · '+escapeText(probability(w.weights[index],totalWeight(w.weights)))+'</option>').join('');
   const types=deckEntries(r.state.deck).map(([type,card])=>{
     const count=seat.hand.filter(t=>t===type).length;
-    const valid=count>0 && allowedProp(w,{type,index:w.weights.findIndex(x=>x>0)});
+    const valid=count>0 && allowedProp(w,{type,index:w.weights.findIndex(x=>x>0)},seat.plays);
+    const desc=type==='shield' && !valid && count?(hasShield(seat)?'本轮已使用免罚卡':'没有可抽中的惩罚项'):card.description;
     return '<button class="propChoice" data-card="'+type+'" aria-pressed="false" '+(valid?'':'disabled')+'>'+
-      '<b>'+card.mark+'</b><span><strong>'+card.title+'</strong><small>'+card.description+'</small></span><span class="stock">×'+count+'</span></button>';
+      '<b>'+card.mark+'</b><span><strong>'+card.title+'</strong><small>'+desc+'</small></span><span class="stock">×'+count+'</span></button>';
   }).join('');
-  show(heading('选择道具卡')+'<p class="guide">本轮还可用 '+left+' 张。效果按出牌顺序生效，也可以直接转动。</p>'+
+  show(heading('选择道具卡')+'<p class="guide">本轮还可用 '+left+' 张。全员结束用牌后按顺序结算。免罚卡在转动后判断，未触发也会消耗。</p>'+
     '<div id="propChoices">'+types+'</div><label id="targetLabel" for="propTarget">选择生效的选项</label>'+
     '<select id="propTarget">'+options+'</select><p id="propPreview" role="status"></p>'+
     '<button class="primary" id="playCard" disabled>确认使用</button>');
   const target=$('propTarget'),submit=$('playCard');
   let selected;
-  const selection=()=>({type:selected,index:selected==='equal'?null:Number(target.value)});
+  const selection=()=>({type:selected,index:['equal','shield'].includes(selected)?null:Number(target.value)});
   function preview(){
     const prop=selection();
-    if(!allowedProp(w,prop))return;
+    if(!allowedProp(w,prop,seat.plays))return;
     const {weights}=applyProp(w,prop);
     const equal=selected==='equal';
-    target.hidden=$('targetLabel').hidden=equal;
+    target.hidden=$('targetLabel').hidden=prop.index===null;
     const i=equal?weights.findIndex(x=>x>0):prop.index;
-    $('propPreview').textContent=equal?'每个有效选项的概率为 '+probability(weights[i],totalWeight(weights)):
+    $('propPreview').textContent=selected==='shield'?'保护自己的转盘 · 本轮抽中惩罚时免罚':equal?'每个有效选项的概率为 '+probability(weights[i],totalWeight(weights)):
       '「'+w.items[i]+'」本轮概率 '+probability(w.weights[i],totalWeight(w.weights))+' → '+probability(weights[i],totalWeight(weights));
     submit.disabled=false;
     submit.textContent='使用'+propTypes[selected].title;
@@ -2249,32 +2335,57 @@ function chooseProp(r){
     if(current?.number===seat.number && current.turn===seat.turn)arenaCommand(r,null,selection());
   };
 }
+function roundHint(state,me,host){
+  switch(state.phase){
+    case 'deal':return '正在发放本轮手牌…';
+    case 'play':return me.ended?'已结束用牌，等待其他玩家。':'用牌后点「结束」，也可直接结束。用满 '+roundUse(state.deck)+' 张自动结束。';
+    case 'before':return '正在按出牌顺序调整各自的转盘。';
+    case 'spin':return me.selected<0?'轮到你了，点击「开始转动」。':'等待所有转盘停下后统一结算。';
+    case 'after':return '全员已转完，正在结算免罚效果。';
+    case 'result':return host?'本轮已结束，确认结果后可以开启下一轮。':'本轮已结束，等待房主开启下一轮。';
+  }
+}
 function propControls(r,me,active){
-  const {roundNo,players}=r.state;
+  const {roundNo,players,phase,deck}=r.state;
   const lobby=roundNo===0;
   $('propLobby').hidden=!lobby;
   $('arenaGrid').hidden=lobby;
   $('roundBar').hidden=lobby;
   if(lobby){lobbyControls(r,me,active);return}
-  const {finished,total,complete}=roundProgress(players);
+  const {finished,total}=roundProgress(players);
+  const seats=players.filter(s=>!s.waiting);
   $('roundTitle').textContent='第 '+roundNo+' 轮';
-  $('roundProgress').textContent=finished+' / '+total+' 人已完成'+(complete?' · 本轮结束':'');
-  $('nextRound').hidden=!r.host || !complete || r.closed;
+  const progress=phase==='play'?seats.filter(s=>s.ended).length+' / '+total+' 人已结束用牌':
+    phase==='spin'?finished+' / '+total+' 人已转完':phase==='result'?'本轮结果':roundPhases[phase]+'中…';
+  if($('roundProgress').textContent!==progress)$('roundProgress').textContent=progress;
+  const steps=$('roundSteps');
+  if(steps.dataset.phase!==phase){
+    steps.dataset.phase=phase;
+    const idx=Object.keys(roundPhases).indexOf(phase);
+    steps.innerHTML=Object.values(roundPhases).map((label,i)=>
+      '<span '+(i===idx?'aria-current="step"':i<idx?'class="past"':'')+'>'+label+'</span>').join('');
+  }
+  $('roundResults').hidden=phase!=='result';
+  if(phase==='result'){
+    $('roundResults').innerHTML=seats.map(s=>
+      '<div><bdi>'+s.number+' · '+escapeText(s.name)+'</bdi><strong>'+escapeText(s.wheel.items[s.selected])+'</strong>'+
+      resultBadge(s.wheel.attributes?.[s.selected],s.waived)+(hasShield(s) && !s.waived?'<small>免罚卡未触发</small>':'')+'</div>').join('');
+  }
+  $('nextRound').hidden=!r.host || phase!=='result' || r.closed;
   $('nextRound').disabled=!active;
   if(!me || !$('arenaSpin'))return;
   const blocked=!active || me.waiting || me.selected>=0 || !!r.pending;
-  renderHand(me,r.state.deck);
-  const card=$('useProp'),wheel=roundWheel(me),index=wheel.weights.findIndex(x=>x>0);
-  const limit=roundUse(r.state.deck),used=me.plays.length;
-  const playable=me.hand?.some(type=>allowedProp(wheel,{type,index}));
-  card.disabled=blocked || used>=limit || !playable;
-  card.hidden=me.waiting;
-  card.textContent=!limit?'本局禁用道具卡':me.selected>=0?'本轮已用 '+used+' 张':
-    used>=limit?'本轮已用满 '+limit+' 张':!playable?'暂无可用牌':
-    '使用道具卡 · '+used+' / '+limit;
-  $('arenaSpin').disabled=blocked;
-  if(me.waiting)$('arenaSpin').textContent='下轮加入';
-  else if(me.selected>=0 && !me.duration)$('arenaSpin').textContent='本轮已转动';
+  renderHand(me,deck);
+  const card=$('useProp'),finish=$('finishCards'),spin=$('arenaSpin');
+  const wheel=roundWheel(me),index=wheel.weights.findIndex(x=>x>0);
+  const playable=me.hand?.some(type=>allowedProp(wheel,{type,index},me.plays));
+  card.hidden=finish.hidden=phase!=='play' || me.waiting || me.ended;
+  finish.disabled=blocked || finish.hidden;
+  card.disabled=finish.disabled || !playable;
+  card.textContent=!playable?'暂无可用牌':'使用道具卡 · '+me.plays.length+' / '+roundUse(deck);
+  spin.hidden=me.waiting || phase!=='spin';
+  spin.disabled=blocked || spin.hidden;
+  if(me.selected>=0 && !me.duration)spin.textContent='本轮已转动';
 }
 
 function arenaRoster(r){
@@ -2296,8 +2407,7 @@ function arenaControls(r){
     !r.playing?'观众席 · 可同时观看所有玩家的转盘和结果。':
     !me?(r.state.players.length>=12?'玩家已满，正在观战。有空位时将自动加入。':'正在加入房间…'):
     r.props?(me.waiting?'本轮已经开始，你将在下一轮加入。':
-      roundProgress(r.state.players).complete?(r.host?'所有玩家已完成，查看结果后可开启下一轮。':'本轮已结束，等待房主开启下一轮。'):
-      (r.host?'请保持此页打开。':'')+useRule(r.state.deck)+'新玩家下轮加入。'):
+      roundHint(r.state,me,r.host)):
     r.host?'你是房主，请保持此页打开。每位玩家可以独立转动自己的转盘。':'你的转盘排在最前面。随时可以转动，不用等其他人。';
   if($('arenaNote').textContent!==note)$('arenaNote').textContent=note;
   const spin=$('arenaSpin');
@@ -2319,26 +2429,98 @@ function arenaCard(r,s){
     '<div class="spinner"></div><p aria-live="polite" class="outcome"></p>'+
     (r.props?'<p class="propTag"></p>':'')+
     (mine?'<div class="arenaBtns">'+(r.props?'<div class="handBox" id="myHand"><div class="handHead"><strong id="handCount"></strong><span id="drawInfo" role="status"></span></div>'+
-      '<div class="handCards" id="handCards"></div><button class="pill" id="useProp" aria-haspopup="dialog">使用道具卡</button></div>':'')+
+      '<div class="handCards" id="handCards"></div><div class="playActions"><button class="pill" id="useProp" aria-haspopup="dialog">使用道具卡</button><button class="primary" id="finishCards">结束</button></div></div>':'')+
       '<button class="primary" id="arenaSpin">开始转动</button>'+
       (r.props?'':'<button class="pill" id="arenaSwap">'+icon('swap')+'更换转盘</button>'+
       '<button class="pill" id="arenaEdit">'+icon('edit')+'编辑</button>')+'</div>':'')+
     '<details class="odds" id="laneOdds'+s.number+'"><summary>查看抽中概率</summary><div class="oddsList"></div></details>';
   $('arenaGrid').append(el);
   if(mine){
-    if(r.props)$('useProp').onclick=()=>chooseProp(r);
+    if(r.props){
+      $('useProp').onclick=()=>chooseProp(r);
+      $('finishCards').onclick=()=>arenaCommand(r,null,null,true);
+    }
     $('arenaSpin').onclick=()=>arenaCommand(r);
     if(!r.props)$('arenaSwap').onclick=()=>arenaPick(null,r);
     if(!r.props)$('arenaEdit').onclick=()=>editor(r.local,false,w=>{modal.close();arenaCommand(r,w)});
   }
   return {el,mine,frame:0};
 }
+// Group repeated doubles on the same slice, keeping the order of all other effects.
+function preEffects(s){
+  const effects=[];
+  let w=s.wheel;
+  for(const c of s.plays){
+    if(propTypes[c.type].after)continue;
+    const next=applyProp(w,c),last=effects.at(-1);
+    if(c.type==='double' && last?.type===c.type && last.index===c.index){
+      last.count++;
+      last.next=next;
+    }else effects.push({...c,w,next,count:1});
+    w=next;
+  }
+  return effects;
+}
+function paintWheel(card,s,w,rotation=0){
+  const el=card.el,stamp=JSON.stringify(w);
+  if(card.stamp!==stamp){
+    el.querySelector('h3').textContent=w.name;
+    el.querySelector('.spinner').innerHTML=wheelMarkup(w.items,w.weights).replace('id="disc"','class="arenaDisc"');
+    showOdds('laneOdds'+s.number,w);
+    card.stamp=stamp;
+  }
+  const disc=el.querySelector('.arenaDisc');
+  disc.style.transform='rotate('+rotation+'deg)';
+  return disc;
+}
+function showEffects(card,s,state,result){
+  const post=state.phase==='after';
+  const w=roundWheel(s);
+  const effects=post?(hasShield(s)?[{type:'shield',index:s.selected,w,next:w}]:[]):preEffects(s);
+  if(!effects.length){
+    result.textContent=post?'无需转后结算':'转盘保持不变';
+    return;
+  }
+  const ms=state.phaseMs/effects.length,started=performance.now()-state.phaseElapsed;
+  function step(){
+    const elapsed=Math.max(0,performance.now()-started);
+    const i=Math.min(effects.length-1,Math.floor(elapsed/ms));
+    const {type,index,w,next,count}=effects[i],spec=propTypes[type];
+    const offset=elapsed-i*ms,all=type==='equal';
+    const angle=post || all?0:wheelSlices(w.weights)[index].mid*Math.PI/180;
+    const chance=wheel=>probability(wheel.weights[index],totalWeight(wheel.weights));
+    const title=spec.title+(count>1?' ×'+count:'');
+    const target=all?'全部有效选项':'「'+w.items[index]+'」';
+    const effect=post?(s.waived?'已免罚':'未触发'):all?'恢复等权':chance(w)+' → '+chance(next);
+    result.textContent=title+' → '+target+' · '+effect;
+    const impact=ms*.58;
+    const hit=offset>=impact;
+    paintWheel(card,s,hit?next:w,s.from);
+    const spinner=card.el.querySelector('.spinner');
+    spinner.querySelector('.cardFlight')?.remove();
+    const fx=document.createElement('span');
+    fx.className='cardFlight';
+    fx.dataset.type=type;
+    fx.setAttribute('aria-hidden','true');
+    fx.textContent=spec.mark;
+    fx.style.left=(50+(all?0:29*Math.sin(angle)))+'%';
+    fx.style.top=(51.5-(all?0:28*Math.cos(angle)))+'%';
+    fx.style.setProperty('--beat',ms+'ms');
+    fx.style.setProperty('--offset',-offset+'ms');
+    spinner.append(fx);
+    if(!hit)card.fxTimer=setTimeout(step,Math.ceil(impact-offset)+1);
+    else if(i+1<effects.length)card.fxTimer=setTimeout(step,Math.ceil(ms-offset)+1);
+  }
+  step();
+}
 function arenaDraw(r,state){
+  const reveal=state.phase==='result' && r.state?.phase!=='result';
   if(r.props && state.roundNo && r.state?.roundNo===0 && modal.open)modal.close();
   r.state=state;
   for(const [key,card] of r.cards){
     if(!state.players.some(s=>s.key===key && String(s.number)===card.el.dataset.seat)){
       cancelAnimationFrame(card.frame);
+      clearTimeout(card.fxTimer);
       card.el.remove();
       r.cards.delete(key);
     }
@@ -2350,42 +2532,49 @@ function arenaDraw(r,state){
       card=arenaCard(r,s);
       r.cards.set(s.key,card);
     }
-    if(card.turn===s.turn && card.duration===s.duration)continue;
-    const el=card.el,w=roundWheel(s),stamp=JSON.stringify(w),result=el.querySelector('.outcome');
+    if(card.turn===s.turn && card.duration===s.duration && card.phase===state.phase)continue;
+    const {phase}=state;
+    const el=card.el,result=el.querySelector('.outcome');
+    const w=['deal','play','before'].includes(phase)?s.wheel:roundWheel(s);
     cancelAnimationFrame(card.frame);
+    clearTimeout(card.fxTimer);
+    el.querySelector('.cardFlight')?.remove();
     if(r.props){
       const tag=el.querySelector('.propTag');
       tag.hidden=!s.plays.length;
-      tag.textContent=propLabel(s);
+      tag.textContent=(phase==='play'?'已出牌 · ':'')+propLabel(s);
       tag.scrollTop=tag.scrollHeight;
     }
-    if(card.stamp!==stamp){
-      el.querySelector('h3').textContent=w.name;
-      el.querySelector('.spinner').innerHTML=wheelMarkup(w.items,w.weights).replace('id="disc"','class="arenaDisc"');
-      showOdds('laneOdds'+s.number,w);
-      card.stamp=stamp;
-    }
+    const disc=paintWheel(card,s,w,s.from);
     if(r.props)$('laneOdds'+s.number).hidden=!s.plays.length && hideOdds(w);
-    const disc=el.querySelector('.arenaDisc');
+    const showResult=s.selected>=0 && (!r.props || phase==='result');
     const done=()=>{
-      result.classList.toggle('done',s.selected>=0);
-      result.textContent=s.waiting?'下轮加入':s.selected<0?'等待转动':'抽中「'+w.items[s.selected]+'」';
-      if(s.selected>=0)result.insertAdjacentHTML('beforeend',attrBadge(w.attributes?.[s.selected]));
+      result.classList.toggle('done',showResult);
+      if(s.waiting)result.textContent='下轮加入';
+      else if(phase==='deal')result.textContent='发牌中…';
+      else if(phase==='play')result.textContent=s.ended?'已结束用牌':'选择道具中…';
+      else if(phase==='before' || phase==='after')showEffects(card,s,state,result);
+      else if(showResult){
+        result.textContent='抽中「'+w.items[s.selected]+'」';
+        result.insertAdjacentHTML('beforeend',resultBadge(w.attributes?.[s.selected],s.waived));
+        if(r.props && hasShield(s) && !s.waived)result.append(' · 免罚卡未触发');
+      }else result.textContent=s.selected>=0?'已转完，等待统一结算':'等待转动';
     };
     if(s.duration){
       result.classList.remove('done');
       result.textContent='转动中…';
       animate({...s,start:performance.now()-s.elapsed},w.weights,card.mine,done,disc,card);
     }else{
-      disc.style.transform='rotate('+s.from+'deg)';
       done();
-      if(card.mine && s.selected>=0 && card.turn!==undefined){
-        data.history.unshift({name:w.name,item:w.items[s.selected],attribute:w.attributes?.[s.selected],time:Date.now()});
+      if(card.mine && showResult && card.turn!==undefined && (!r.props || card.logged!==state.roundNo)){
+        card.logged=state.roundNo;
+        data.history.unshift({name:w.name,item:w.items[s.selected],attribute:w.attributes?.[s.selected],waived:s.waived,time:Date.now()});
         data.history.length=Math.min(data.history.length,100);
         save();
         tick(980,.28);
       }
     }
+    card.phase=phase;
     card.turn=s.turn;
     card.duration=s.duration;
   }
@@ -2394,6 +2583,7 @@ function arenaDraw(r,state){
   $('arenaCount').setAttribute('aria-label','房间人员，'+count);
   arenaRoster(r);
   arenaControls(r);
+  if(reveal && $('roundBar').getBoundingClientRect().top<0)$('roundBar').scrollIntoView({block:'start'});
 }
 function arenaShare(r,player){
   const url=player?r.playerLink:r.viewLink,local=location.protocol==='file:';
@@ -2419,7 +2609,11 @@ function arenaStop(r,reason){
   r.reason=reason;
   clearInterval(r.timer);
   r.client?.end(r.host?r.topic:r.topic+'/input',r.bye);
-  for(const card of r.cards.values())cancelAnimationFrame(card.frame);
+  clearTimeout(r.phaseTimer);
+  for(const card of r.cards.values()){
+    clearTimeout(card.fxTimer);
+    cancelAnimationFrame(card.frame);
+  }
   modal.close();
   if(reason){
     $('arenaExit').querySelector('span').textContent='首页';
@@ -2469,7 +2663,7 @@ async function startArena(invite,wheel,props=invite?.[0].startsWith('#props-')||
     }
   };
   $('nextRound').onclick=()=>startNextRound(r);
-  $('arenaExit').querySelector('span').textContent=r.host?'结束':'退出';
+  $('arenaExit').querySelector('span').textContent=r.host?(props?'解散':'结束'):'退出';
   $('arenaExit').onclick=()=>{
     const exit=()=>{
       arenaStop(r);
