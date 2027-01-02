@@ -89,14 +89,22 @@ label{display:block;font-weight:bold;margin:18px 0 8px}
 label span{font-size:13px;color:#685f56;font-weight:500;margin-left:8px}
 input,textarea{display:block;width:100%;border:2px solid var(--ink);border-radius:12px;background:white;padding:12px;font-size:16px}
 textarea{line-height:1.7;resize:vertical;min-height:100px;height:min(225px,28vh)}
-dialog:has(#editor){width:min(510px,94%)}
+dialog:has(#editor){width:min(600px,94%)}
 .editTools,.optionLine,.oddsLine{display:flex;align-items:center;gap:8px}
 .editTools{justify-content:space-between;margin:16px 0 8px}
 .editTools button{font-size:14px;color:#563c99;min-height:34px}
 #optionCount{font-size:13px;color:#63479a;font-weight:600;margin-left:5px;font-variant-numeric:tabular-nums}
 .editNote{color:#645950;font-size:13px;line-height:1.6}
-.optionLine{display:grid;grid-template-columns:minmax(0,1fr) 80px 68px 32px;margin:8px 0}
+.optionLine{display:grid;grid-template-columns:minmax(0,1fr) 88px 76px 68px 32px;margin:8px 0}
 .optionLine input{padding:8px;min-width:0;height:42px;border-radius:10px}
+.optionAttr{appearance:none;width:100%;min-width:0;height:42px;border:2px solid var(--ink);border-radius:10px;font:inherit;font-weight:600;color:var(--ink);cursor:pointer;text-align:center;text-align-last:center;padding:0 17px 0 3px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%2324221f' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 8px center/11px 8px}
+.optionAttr:focus-visible{outline:3px solid #6946c7;outline-offset:2px}
+.optionAttr option{background:white;color:var(--ink)}
+.attrBadge{display:inline-block;border:1.5px solid;border-radius:20px;padding:2px 9px;font-size:13px;font-weight:bold;line-height:1.4;white-space:nowrap;vertical-align:middle;flex:none;color:var(--ink)}
+[data-attr="奖励"]{background-color:#bcebd6}
+[data-attr="惩罚"]{background-color:#ffcfbe}
+.history .attrBadge,.outcome .attrBadge,.hint .attrBadge{margin-left:6px}
+.result .attrBadge{font-size:16px;padding:4px 14px;margin-top:10px}
 .optionLine .weight{text-align:center;background:#f3edff}
 .optionLine output,.optionLine span:not(:first-child){text-align:center}
 .optionLine output,.oddsLine b{font-variant-numeric:tabular-nums;font-size:14px}
@@ -104,7 +112,7 @@ dialog:has(#editor){width:min(510px,94%)}
 .optionLine button{height:38px;color:#8e3a30}
 .optionLine button:disabled{opacity:.25}
 .optionHead{font-size:14px;font-weight:bold;margin-top:12px;position:sticky;top:0;background:var(--paper);padding:6px 0;z-index:1}
-#optionRows input{scroll-margin-top:42px}
+#optionRows :is(input,select){scroll-margin-top:42px}
 #addOption{width:100%;height:40px;border:2px dashed #94846e;border-radius:12px;font-size:15px}
 #addOption:disabled{opacity:.5}
 .odds{width:min(100%,390px);font-size:14px}
@@ -114,13 +122,21 @@ dialog:has(#editor){width:min(510px,94%)}
 .oddsLine i{width:14px;height:14px;border-radius:50%;border:1.5px solid;flex:none}
 .oddsLine b{margin-left:auto}
 #watchOdds{margin:12px auto 0}
-@media(max-width:460px){
+@media(max-width:540px){
   dialog:has(#editor){padding:16px}
-  .optionLine{grid-template-columns:minmax(0,1fr) 54px 58px 27px;gap:4px}
+  .optionLine{grid-template-columns:minmax(0,1fr) 68px 50px 58px 26px;gap:4px}
   .optionLine input{padding:6px}
+  .optionAttr{background-position:right 5px center;background-size:9px 7px;padding-right:14px;font-size:15px}
   .optionLine output{font-size:13px}
   .optionLine .weight{appearance:textfield}
   .weight::-webkit-inner-spin-button{appearance:none}
+}
+@media(max-width:370px){
+  dialog:has(#editor){padding:12px;width:96%}
+  .optionLine{grid-template-columns:minmax(0,1fr) 59px 42px 50px 23px;gap:3px}
+  .optionLine input{padding:4px}
+  .optionAttr{font-size:14px;padding-left:0}
+  .optionLine output{font-size:12px}
 }
 .actions{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:24px}
 .actions button{flex:1;height:48px;padding:0 12px;font-size:16px;white-space:nowrap}
@@ -815,11 +831,26 @@ function wheelColors(n){
   if(palette.at(-1)===palette[0])palette[n-1]=colors[3];
   return palette;
 }
-function showOdds(id,items,weights){
+const optionAttrs=['','惩罚','奖励'];
+function attributesFor({items,attributes}){
+  return items.map((_,i)=>Array.isArray(attributes) && optionAttrs.includes(attributes[i])?attributes[i]:'');
+}
+function attrBadge(attr){
+  return attr && optionAttrs.includes(attr)?'<span class="attrBadge" data-attr="'+attr+'">'+attr+'</span>':'';
+}
+function attrText(attr){
+  return attr && optionAttrs.includes(attr)?'【'+attr+'】':'';
+}
+function hideOdds({items,weights,attributes}){
+  return items.length<=12 && !attributes?.some(Boolean) && weights.every(w=>w===weights[0]);
+}
+function showOdds(id,wheel){
+  const {items,weights,attributes}=wheel;
   const box=$(id),total=totalWeight(weights),palette=wheelColors(items.length);
-  box.hidden=items.length<=12 && weights.every(w=>w===weights[0]);
+  box.hidden=hideOdds(wheel);
+  box.querySelector('summary').textContent=attributes?.some(Boolean)?'查看属性和概率':'查看抽中概率';
   box.querySelector('.oddsList').innerHTML=items.map((item,i)=>
-    `<div class="oddsLine"><i style="background:${palette[i]}"></i><span>${i+1}. ${escapeText(item)}</span><b>${escapeText(probability(weights[i],total))}</b></div>`).join('');
+    `<div class="oddsLine"><i style="background:${palette[i]}"></i><span>${i+1}. ${escapeText(item)}</span>${attrBadge(attributes?.[i])}<b>${escapeText(probability(weights[i],total))}</b></div>`).join('');
 }
 function wheelMarkup(items,weights){
   const n=items.length,palette=wheelColors(n),slices=wheelSlices(weights);
@@ -849,8 +880,9 @@ function wheelMarkup(items,weights){
 function renderWheel(){
   renewGrants();
   current.weights=weightsFor(current);
+  current.attributes=attributesFor(current);
   $('wheel').innerHTML=wheelMarkup(current.items,current.weights);
-  showOdds('playOdds',current.items,current.weights);
+  showOdds('playOdds',current);
   $('wheelName').textContent=current.name;
   const equal=current.weights.every(w=>w===current.weights[0]);
   $('hint').textContent='共 '+current.items.length+' 个选项，'+(equal?'抽中概率相同':'按权重抽选');
@@ -939,16 +971,16 @@ function spin(plan=null,guest=false){
     angle=end;
     round={from:end,selected,duration:0};
     publish();
-    const item=current.items[selected];
-    data.history.unshift({name:current.name,item,time:Date.now()});
+    const item=current.items[selected],attribute=current.attributes[selected];
+    data.history.unshift({name:current.name,item,attribute,time:Date.now()});
     data.history.length=Math.min(100,data.history.length);
     save();
     busy(false);
     tick(980,.28);
-    $('hint').textContent='本次抽中「'+item+'」';
+    $('hint').innerHTML='本次抽中「'+escapeText(item)+'」'+attrBadge(attribute);
     if(modal.open && $('memberList'))return;
     show(`<div class="result">${closeButton}${svg(flower(),'0 0 100 100','face')}
-      <p id="modalTitle">本次抽中</p><h3>${escapeText(item)}</h3>
+      <p id="modalTitle">本次抽中</p><h3>${escapeText(item)}</h3>${attrBadge(attribute)}
       <div class="actions"><button class="pill" data-action="close">完成</button>
       <button class="primary" data-action="spin">再转一次</button></div></div>`);
   });
@@ -996,14 +1028,14 @@ function editor(w,switchAfterCreate=false,onSave=null){
       <button type="button" id="resetWeights">恢复等权</button></div>
       <div id="weightEditor">
         <p class="editNote">权重填 0–999 的整数，越大越容易抽中。填 0 暂停抽取该项。</p>
-        <div class="optionLine optionHead"><span>选项名称</span><span>权重</span><span>概率</span></div>
+        <div class="optionLine optionHead"><span>选项名称</span><span>属性</span><span>权重</span><span>概率</span></div>
         <div id="optionRows"></div>
         <button type="button" id="addOption">${icon('plus')}添加选项</button>
       </div>
       <div id="bulkEditor" hidden>
         <label for="options">每行一个选项<span>共 2–${maxOptions} 个，每项最多 8 个字</span></label>
         <textarea id="options" placeholder="喜剧片&#10;科幻片&#10;纪录片"></textarea>
-        <p class="editNote">同名选项保留原权重，新增或改名的选项权重为 1。</p>
+        <p class="editNote">同名选项保留属性和权重。批量新增或改名的选项默认无属性，权重为 1。</p>
       </div>
       <p role="alert" class="error" id="error"></p>
       <div class="actions">
@@ -1015,6 +1047,7 @@ function editor(w,switchAfterCreate=false,onSave=null){
   const fields=()=>Array.from(rows.children);
   const readRows=()=>fields().map(row=>({
     item:row.querySelector('.optionName').value.trim(),
+    attribute:row.querySelector('.optionAttr').value,
     weight:row.querySelector('.weight').valueAsNumber
   }));
   function refresh(){
@@ -1023,6 +1056,9 @@ function editor(w,switchAfterCreate=false,onSave=null){
     fields().forEach((row,i)=>{
       const label=list[i].item||'选项 '+(i+1);
       row.querySelector('.optionName').setAttribute('aria-label','选项 '+(i+1));
+      const attr=row.querySelector('.optionAttr');
+      attr.setAttribute('aria-label',label+'的属性');
+      attr.dataset.attr=attr.value;
       row.querySelector('.weight').setAttribute('aria-label',label+'的权重');
       row.querySelector('output').textContent=probability(weights[i],total);
       const remove=row.querySelector('button');
@@ -1033,19 +1069,22 @@ function editor(w,switchAfterCreate=false,onSave=null){
     $('optionCount').textContent=list.length+'/'+maxOptions;
     $('error').textContent='';
   }
-  function add(item='',weight=1){
+  function add(item='',weight=1,attribute=''){
     const row=document.createElement('div');
     row.className='optionLine';
     row.innerHTML='<input class="optionName" placeholder="输入选项" autocomplete="off" required>'+
+      '<select class="optionAttr">'+optionAttrs.map(a=>'<option value="'+a+'">'+(a||'无')+'</option>').join('')+'</select>'+
       '<input class="weight" type="number" inputmode="numeric" min="0" max="999" step="1" required>'+
       '<output></output><button type="button">'+icon('close')+'</button>';
     row.querySelector('.optionName').value=item;
+    row.querySelector('.optionAttr').value=attribute;
     row.querySelector('.weight').value=weight;
     row.querySelector('button').onclick=()=>{row.remove();refresh()};
     rows.append(row);
   }
   const initial=w?weightsFor(w):[1,1];
-  initial.forEach((weight,i)=>add(w?.items[i],weight));
+  const attrs=w?attributesFor(w):[];
+  initial.forEach((weight,i)=>add(w?.items[i],weight,attrs[i]));
   refresh();
   rows.oninput=refresh;
   $('addOption').onclick=()=>{add();refresh();rows.lastElementChild.querySelector('input').focus()};
@@ -1056,14 +1095,14 @@ function editor(w,switchAfterCreate=false,onSave=null){
   function bulkMode(enabled){
     $('bulkEditor').hidden=!enabled;
     $('weightEditor').hidden=$('resetWeights').hidden=enabled;
-    rows.querySelectorAll('input').forEach(field=>field.disabled=enabled);
-    $('bulk').textContent=enabled?'设置权重':'批量编辑';
+    rows.querySelectorAll('input,select').forEach(field=>field.disabled=enabled);
+    $('bulk').textContent=enabled?'逐项编辑':'批量编辑';
     $('error').textContent='';
   }
   function readBulk(){
-    const previous=new Map(readRows().map(x=>[x.item,x.weight]));
+    const previous=new Map(readRows().map(x=>[x.item,x]));
     return $('options').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
-      .map(item=>({item,weight:previous.get(item)??1}));
+      .map(item=>previous.get(item)??{item,attribute:'',weight:1});
   }
   $('options').oninput=()=>{
     const count=readBulk().length;
@@ -1080,7 +1119,7 @@ function editor(w,switchAfterCreate=false,onSave=null){
       const list=readBulk();
       if(list.length>maxOptions)return $('error').textContent='最多 '+maxOptions+' 个选项';
       rows.replaceChildren();
-      list.forEach(x=>add(x.item,x.weight));
+      list.forEach(x=>add(x.item,x.weight,x.attribute));
       while(rows.childElementCount<2)add();
       bulkMode(false);
       refresh();
@@ -1090,15 +1129,15 @@ function editor(w,switchAfterCreate=false,onSave=null){
   $('editor').onsubmit=event=>{
     event.preventDefault();
     const list=$('bulkEditor').hidden?readRows():readBulk();
-    const name=$('name').value.trim(),items=list.map(x=>x.item),weights=list.map(x=>x.weight);
+    const name=$('name').value.trim(),items=list.map(x=>x.item),attributes=list.map(x=>x.attribute),weights=list.map(x=>x.weight);
     if(!name)return $('error').textContent='请输入转盘名称';
     if(items.length<2 || items.length>maxOptions || items.some(s=>!s))return $('error').textContent='请填写 2 到 '+maxOptions+' 个非空选项';
     if(items.some(s=>Array.from(s).length>8))return $('error').textContent='每个选项最多 8 个字';
     if(new Set(items).size!==items.length)return $('error').textContent='选项有重复，请修改后再保存';
     if(!validWeights(weights,items.length))return $('error').textContent='权重需为 0–999 的整数，至少一项大于 0';
     const id=w?.id || 'custom'+Date.now();
-    if(w)Object.assign(w,{name,items,weights});
-    else data.wheels.splice(1,0,{id,name,items,weights});
+    if(w)Object.assign(w,{name,items,attributes,weights});
+    else data.wheels.splice(1,0,{id,name,items,attributes,weights});
     save();
     if(onSave)onSave(data.wheels.find(item=>item.id===id));
     else if(switchAfterCreate)switchWheel(id);
@@ -1106,7 +1145,7 @@ function editor(w,switchAfterCreate=false,onSave=null){
   };
 }
 function records(){
-  const list=data.history.map(row=>`<li><span>${escapeText(row.name)}<time>${new Date(row.time).toLocaleString('zh-CN',{hour12:false})}</time></span><strong>${escapeText(row.item)}</strong></li>`).join('');
+  const list=data.history.map(row=>`<li><span>${escapeText(row.name)}<time>${new Date(row.time).toLocaleString('zh-CN',{hour12:false})}</time></span><strong>${escapeText(row.item)}${attrBadge(row.attribute)}</strong></li>`).join('');
   show(heading('抽选记录')+(list?
     `<ul class="history">${list}</ul><div class="actions"><button class="pill" data-action="clear">清空记录</button></div>`
     :'<p class="empty">还没有抽选记录，去转一次吧！</p>'));
@@ -1368,7 +1407,7 @@ async function publish(){
   const room=sharing;
   if(!room?.client.connected)return;
   const {from,selected,duration,start}=round;
-  const text=await packet(room,{seq:++revision,name:current.name,items:current.items,weights:current.weights,from,selected,duration,
+  const text=await packet(room,{seq:++revision,name:current.name,items:current.items,attributes:current.attributes,weights:current.weights,from,selected,duration,
     grants:[...room.grants],ready:guestReady(),
     elapsed:duration ? Math.max(0,performance.now()-start) : 0});
   if(room===sharing && room.client.connected)room.client.publish(room.topic,text);
@@ -1500,7 +1539,7 @@ function updateCountdown(){
 }
 function schedule(){
   stopSharing();
-  const plan={name:current.name,items:current.items,weights:current.weights,selected:pickIndex(current.weights),
+  const plan={name:current.name,items:current.items,attributes:current.attributes,weights:current.weights,selected:pickIndex(current.weights),
     from:angle,at:Date.now()+30000};
   const url=location.href.split('#')[0]+'#round-'+encode(new TextEncoder().encode(JSON.stringify(plan)));
   scheduled={...plan,url};
@@ -1513,19 +1552,20 @@ function schedule(){
 }
 function readRound(hash){
     if(hash.length>4096 || !/^#round-[\w-]+$/.test(hash))throw Error();
-    const {name,items,weights,selected,from,at}=JSON.parse(new TextDecoder().decode(decode(hash.slice(7))));
+    const {name,items,attributes,weights,selected,from,at}=JSON.parse(new TextDecoder().decode(decode(hash.slice(7))));
     if(typeof name!=='string'||name.length>32||!Array.isArray(items)||items.length<2||items.length>maxOptions||
        !items.every(x=>typeof x==='string'&&x.length<=32)||!Number.isInteger(selected)||selected<0||selected>=items.length||
        !Number.isFinite(from)||from<0||from>=360||!Number.isSafeInteger(at)||at>Date.now()+300000)throw Error();
     if(weights!==undefined && (!validWeights(weights,items.length) || !weights[selected]))throw Error();
-    return {name,items,weights:weightsFor({items,weights}),selected,from,at};
+    return {name,items,attributes:attributesFor({items,attributes}),weights:weightsFor({items,weights}),selected,from,at};
 }
 function viewTimed(){
   try{
-    const {name,items,weights,selected,from,at}=readRound(location.hash);
+    const plan=readRound(location.hash);
+    const {name,items,attributes,weights,selected,from,at}=plan;
     $('showName').textContent=name;
     $('bigWheel').innerHTML=wheelMarkup(items,weights);
-    showOdds('watchOdds',items,weights);
+    showOdds('watchOdds',plan);
     $('disc').style.transform='rotate('+from+'deg)';
     const draw=()=>{
       const elapsed=Date.now()-at;
@@ -1535,7 +1575,7 @@ function viewTimed(){
         setTimeout(draw,Math.min(250,-elapsed));
         return;
       }
-      const done=()=>{watchStatus('本轮结束');ticket('本轮抽中',items[selected],true)};
+      const done=()=>{watchStatus('本轮结束');ticket('本轮抽中',items[selected],true,attributes[selected])};
       watchStatus('定时观看',true);
       ticket('单轮分享','转动中…');
       animate({from,selected,duration:3650,start:performance.now()-elapsed},weights,false,done);
@@ -1558,8 +1598,9 @@ async function copyLink(){
   }
   if($('copyLink'))$('copyLink').textContent='已复制';
 }
-function ticket(phase,text,done=false){
+function ticket(phase,text,done=false,attribute=''){
   $('phase').textContent=phase;
+  if(attribute)$('phase').insertAdjacentHTML('beforeend',' '+attrBadge(attribute));
   $('answer').textContent=text;
   $('ticket').classList.toggle('done',done);
 }
@@ -1572,11 +1613,11 @@ function paintView(state){
   const {name,items,weights,selected,from,duration,elapsed}=state;
   $('showName').textContent=name;
   $('bigWheel').innerHTML=wheelMarkup(items,weights);
-  showOdds('watchOdds',items,weights);
+  showOdds('watchOdds',state);
   $('disc').style.transform='rotate('+from+'deg)';
   watchStatus('观看中',true);
   if(selected===-1){ticket('观众席','等待开始');return}
-  const result=()=>ticket('本轮抽中',items[selected],true);
+  const result=()=>ticket('本轮抽中',items[selected],true,state.attributes[selected]);
   if(!duration){result();return}
   ticket('观众席','转动中…');
   animate({...state,start:performance.now()-elapsed},weights,false,result);
@@ -1617,13 +1658,15 @@ function enterArena(invite){
   else startArena(invite,null);
 }
 function arenaWheel(w){
-  return {name:w.name,items:[...w.items],weights:[...weightsFor(w)]};
+  return {name:w.name,items:[...w.items],attributes:attributesFor(w),weights:[...weightsFor(w)]};
 }
 function cleanArenaWheel(w){
   if(!w || typeof w.name!=='string' || !w.name.trim() || w.name.length>16 ||
     !Array.isArray(w.items) || w.items.length<2 || w.items.length>maxOptions ||
     !w.items.every(s=>typeof s==='string' && s.trim() && Array.from(s).length<=8) ||
-    new Set(w.items).size!==w.items.length || !validWeights(w.weights,w.items.length))return null;
+    new Set(w.items).size!==w.items.length || !validWeights(w.weights,w.items.length) ||
+    (w.attributes!==undefined && (!Array.isArray(w.attributes) || w.attributes.length!==w.items.length ||
+      !w.attributes.every(a=>optionAttrs.includes(a)))))return null;
   return arenaWheel(w);
 }
 
@@ -1880,7 +1923,7 @@ function lobbySelection(r){
   const total=totalWeight(deck.weights);
   $('roomDeckInfo').textContent='起手 · '+deckSummary(deck);
   $('roomDrawInfo').textContent=draw?'每张牌的概率 · '+deckTypes.map((t,i)=>propTypes[t].title+' '+probability(deck.weights[i],total)).join('，'):'本局只发起手牌。';
-  $('roomWheelInfo').textContent=wheel.items.map((item,i)=>item+' '+probability(wheel.weights[i],totalWeight(wheel.weights))).join('，');
+  $('roomWheelInfo').textContent=wheel.items.map((item,i)=>item+attrText(wheel.attributes?.[i])+' '+probability(wheel.weights[i],totalWeight(wheel.weights))).join('，');
 }
 
 function dealHand(s,deck,initial=false){
@@ -2165,7 +2208,7 @@ function chooseProp(r){
   if(left<=0)return;
   const w=roundWheel(seat);
   const options=w.items.map((item,index)=>'<option value="'+index+'" '+(w.weights[index]?'':'disabled')+'>'+
-    escapeText(item)+' · '+escapeText(probability(w.weights[index],totalWeight(w.weights)))+'</option>').join('');
+    escapeText(item)+attrText(w.attributes?.[index])+' · '+escapeText(probability(w.weights[index],totalWeight(w.weights)))+'</option>').join('');
   const types=deckEntries(r.state.deck).map(([type,card])=>{
     const count=seat.hand.filter(t=>t===type).length;
     const valid=count>0 && allowedProp(w,{type,index:w.weights.findIndex(x=>x>0)});
@@ -2319,14 +2362,15 @@ function arenaDraw(r,state){
     if(card.stamp!==stamp){
       el.querySelector('h3').textContent=w.name;
       el.querySelector('.spinner').innerHTML=wheelMarkup(w.items,w.weights).replace('id="disc"','class="arenaDisc"');
-      showOdds('laneOdds'+s.number,w.items,w.weights);
+      showOdds('laneOdds'+s.number,w);
       card.stamp=stamp;
     }
-    if(r.props)$('laneOdds'+s.number).hidden=!s.plays.length && w.items.length<=12 && w.weights.every(n=>n===w.weights[0]);
+    if(r.props)$('laneOdds'+s.number).hidden=!s.plays.length && hideOdds(w);
     const disc=el.querySelector('.arenaDisc');
     const done=()=>{
       result.classList.toggle('done',s.selected>=0);
       result.textContent=s.waiting?'下轮加入':s.selected<0?'等待转动':'抽中「'+w.items[s.selected]+'」';
+      if(s.selected>=0)result.insertAdjacentHTML('beforeend',attrBadge(w.attributes?.[s.selected]));
     };
     if(s.duration){
       result.classList.remove('done');
@@ -2336,7 +2380,7 @@ function arenaDraw(r,state){
       disc.style.transform='rotate('+s.from+'deg)';
       done();
       if(card.mine && s.selected>=0 && card.turn!==undefined){
-        data.history.unshift({name:w.name,item:w.items[s.selected],time:Date.now()});
+        data.history.unshift({name:w.name,item:w.items[s.selected],attribute:w.attributes?.[s.selected],time:Date.now()});
         data.history.length=Math.min(data.history.length,100);
         save();
         tick(980,.28);
@@ -2646,6 +2690,7 @@ function watch(){
         if(state.weights!==undefined && (!validWeights(state.weights,state.items.length) ||
            (state.selected>=0 && !state.weights[state.selected])))return;
         state.weights=weightsFor(state);
+        state.attributes=attributesFor(state);
         latest=state.seq;
         lastSeen=Date.now();
         watchStatus('观看中',true);
@@ -2654,7 +2699,7 @@ function watch(){
         ready=state.ready===true && !state.duration;
         if(pending!==permit || !ready){pending='';clearTimeout(retryTimer)}
         updateControl();
-        const key=JSON.stringify([state.name,state.items,state.weights,state.from,state.selected,state.duration]);
+        const key=JSON.stringify([state.name,state.items,state.attributes,state.weights,state.from,state.selected,state.duration]);
         if(key!==roundKey){roundKey=key;paintView(state)}
       }catch{}
     });
