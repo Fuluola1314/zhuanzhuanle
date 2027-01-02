@@ -300,6 +300,36 @@ body:not(.invited) .intro p{margin:16px 0 22px}
 #inviteCrowd{background:#a2e8c3}
 #arenaCount{font-size:15px}
 #arenaNote{font-size:15px;line-height:1.6;margin:0 0 18px}
+#publicPanel{position:relative;display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:12px;max-width:790px;margin:0 auto 20px;padding:9px 16px;background:#c7f0de;border:var(--line);border-radius:20px;box-shadow:2px 3px var(--ink);scroll-margin-top:8px}
+#publicPanel:not(.expanded){position:sticky;top:6px;z-index:4}
+#publicPanel .spinner{width:100%}
+#publicPanel .arenaDisc{transform-origin:0 0}
+.publicCaption{display:flex;align-items:center;gap:10px;min-width:0}
+.publicCaption strong{font-size:18px;white-space:nowrap}
+#publicName{font-size:15px;color:#32584c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#publicOutcome{margin-top:2px;font-size:14px;overflow-wrap:anywhere}
+#publicOutcome.done{font-weight:800}
+#publicToggle{gap:5px;font-size:15px;min-height:40px}
+#publicToggle:after{content:"";width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:translateY(-2px) rotate(45deg)}
+#publicToggle[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+#publicPanel.expanded{grid-template-columns:minmax(0,1fr) auto;padding:15px}
+#publicPanel.expanded .spinner{grid-row:2;grid-column:1/-1;width:min(100%,34vh,292px);margin:auto}
+#publicPanel.expanded #publicName{white-space:normal;overflow-wrap:anywhere}
+#publicBody{grid-column:1/-1;display:grid;justify-items:center;gap:12px;font-size:14px;text-align:center}
+#publicActions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+#publicActions .primary{height:46px;font-size:16px}
+#publicActions button:disabled{opacity:.55}
+#publicOdds{width:100%}
+#arena:has(#publicPanel:not([hidden]):not(.expanded)) :is(#roundBar,#spotlight){scroll-margin-top:96px}
+@media(max-width:540px){
+  #publicPanel{grid-template-columns:43px minmax(0,1fr) auto;padding:8px 10px;gap:9px}
+  .publicCaption{gap:6px}
+  .publicCaption strong{font-size:16px}
+  #publicName,#publicOutcome,#publicToggle{font-size:13px}
+  #publicActions .primary{width:100%}
+  #publicPanel.expanded .publicCaption{flex-wrap:wrap;gap:2px 8px}
+}
+@media(max-height:480px){#publicPanel:not(.expanded){position:relative;top:auto}}
 #arenaGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:22px;align-items:start}
 .lane{border:var(--line);background:var(--lane);padding:18px 16px 22px;border-radius:25px;box-shadow:var(--lift);text-align:center;min-width:0}
 .lane.mine{background:#ffea98;order:-1}
@@ -682,6 +712,23 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
     </div>
   </div>
   <p id="arenaNote" role="status"></p>
+  <section id="publicPanel" hidden aria-label="公共转盘">
+    <div class="spinner" id="publicWheel" aria-hidden="true"></div>
+    <div>
+      <div class="publicCaption"><strong>公共转盘</strong><span id="publicName"></span></div>
+      <p id="publicOutcome" role="status"></p>
+    </div>
+    <button id="publicToggle" aria-expanded="false" aria-controls="publicBody">展开</button>
+    <div id="publicBody" hidden>
+      <div id="publicActions" hidden>
+        <button class="primary" id="publicSpin"><i data-icon="spin"></i>转动公共转盘</button>
+        <button class="pill" id="publicSwap" aria-haspopup="dialog"><i data-icon="swap"></i>更换转盘</button>
+        <button class="pill" id="publicEdit" aria-haspopup="dialog"><i data-icon="edit"></i>编辑</button>
+      </div>
+      <p>房主操作 · 不受道具影响，不计分</p>
+      <details class="odds" id="publicOdds"><summary>查看抽中概率</summary><div class="oddsList"></div></details>
+    </div>
+  </section>
   <section id="propLobby" hidden aria-label="准备大厅">
     <div class="lobbyIntro">
       <div class="lobbyDeck" aria-hidden="true"><b>+5</b><b>×2</b><b>÷2</b></div>
@@ -1144,9 +1191,10 @@ function show(html){
   modal.scrollTop=0;
   if(sharing?.grants.size)publish();
 }
-function editor(w,switchAfterCreate=false,onSave=null){
-  show(heading(w?'编辑转盘':'新建转盘')+`
+function editor(w,switchAfterCreate=false,onSave=null,roomOnly=false){
+  show(heading(roomOnly?'编辑公共转盘':w?'编辑转盘':'新建转盘')+`
     <form id="editor">
+      ${roomOnly?'<p class="guide">修改仅在本房间生效，不会更改「我的转盘」或比赛用盘。</p>':''}
       <label for="name">转盘名称</label>
       <input id="name" maxlength="16" autocomplete="off" placeholder="例如，今晚看什么" required>
       <div class="editTools"><strong>转盘选项<span id="optionCount" role="status"></span></strong><button type="button" id="bulk">批量编辑</button>
@@ -1260,6 +1308,7 @@ function editor(w,switchAfterCreate=false,onSave=null){
     if(items.some(s=>Array.from(s).length>8))return $('error').textContent='每个选项最多 8 个字';
     if(new Set(items).size!==items.length)return $('error').textContent='选项有重复，请修改后再保存';
     if(!validWeights(weights,items.length))return $('error').textContent='权重需为 0–999 的整数，至少一项大于 0';
+    if(roomOnly)return onSave({name,items,attributes,weights});
     const id=w?.id || 'custom'+Date.now();
     if(w)Object.assign(w,{name,items,attributes,weights});
     else data.wheels.splice(1,0,{id,name,items,attributes,weights});
@@ -1757,12 +1806,14 @@ function paintView(state){
 const arenaPattern=/^#(?:arena|props)-([\w-]{43})\.([\w-]{87})(?:\.([\w-]{43}))?$/;
 const arenaInvite=arenaPattern.exec(location.hash);
 let arena=null;
-function arenaPick(invite,room=null){
-  const shared=room?.props;
+function arenaPick(invite,room=null,publicOnly=false){
+  if(publicOnly && !canRunPublic(room))return;
+  const shared=room?.props && !publicOnly;
   if(shared && (!room.host || room.closed || room.roundNo))return;
-  const first=room?room.local:null;
-  const title=shared?'选转盘':room?'更换我的转盘':(invite?'加入':'')+'多人模式';
-  const hint=shared?'房间内的所有玩家都将使用这个转盘。更换后，玩家需要重新点准备。':room?'只有你的转盘会改变。':(invite?'选择你的转盘加入房间。':'选择你的转盘创建房间，再邀请好友。')+
+  const first=publicOnly?null:room?.local;
+  const title=publicOnly?'更换公共转盘':shared?'选转盘':room?'更换我的转盘':(invite?'加入':'')+'多人模式';
+  const hint=publicOnly?'选择一个转盘复制到本房间。仅替换公共转盘，不影响比赛和玩家准备状态。':
+    shared?'房间内的所有玩家都将使用这个转盘。更换后，玩家需要重新点准备。':room?'只有你的转盘会改变。':(invite?'选择你的转盘加入房间。':'选择你的转盘创建房间，再邀请好友。')+
     '每人控制一个转盘，全场都能看到你选中的内容和结果。';
   const choices=data.wheels.map((w,i)=>
     '<button class="wheelChoice" data-pick="'+i+'" '+(w===first?'disabled aria-current="true"':'')+'>'+
@@ -1770,8 +1821,9 @@ function arenaPick(invite,room=null){
     w.items.length+' 项 · '+escapeText(w.items.slice(0,3).join('、'))+'</small></span>'+
     (w===first?'<span class="activeWheel">当前</span>':icon('arrow'))+'</button>').join('');
   show(heading(title)+'<p class="guide">'+hint+'</p><div id="wheelList">'+choices+'</div>'+
-    '<button id="newInRoom" class="pill new">'+icon('plus')+'新建转盘</button>');
+    (publicOnly?'':'<button id="newInRoom" class="pill new">'+icon('plus')+'新建转盘</button>'));
   const choose=w=>{
+    if(publicOnly)return changePublic(room,w);
     modal.close();
     if(shared)setLobbyChoice(room,w,room.deck);
     else if(room)arenaCommand(room,w);
@@ -1781,7 +1833,7 @@ function arenaPick(invite,room=null){
     const button=e.target.closest('[data-pick]');
     if(button && !button.disabled)choose(data.wheels[Number(button.dataset.pick)]);
   };
-  $('newInRoom').onclick=()=>editor(null,false,choose);
+  if(!publicOnly)$('newInRoom').onclick=()=>editor(null,false,choose);
 }
 function enterArena(invite){
   if(invite[3] && !invite[0].startsWith('#props-'))arenaPick(invite);
@@ -2450,6 +2502,36 @@ function arenaSeat(r,key,name,wheel){
   const number=++r.next;
   return {key,number,name:name||'玩家 '+number,wheel,waiting:r.props && r.roundNo>0,hand:[],ready:r.host && key===r.key,plays:[],turn:0,from:0,selected:-1,duration:0};
 }
+function startWheelSpin(r,seat,weights,onStop){
+  seat.selected=pickIndex(weights);
+  seat.duration=3650;
+  seat.start=performance.now();
+  return setTimeout(()=>{
+    if(r.closed)return;
+    seat.from=(360-wheelSlices(weights)[seat.selected].mid)%360;
+    seat.duration=0;
+    onStop();
+  },seat.duration);
+}
+// 公共转盘不占玩家席位，不进入道具目标、准备检查、轮次和成绩统计。
+function canRunPublic(r){
+  return !!(r?.host && r.props && r.publicWheel && !r.publicWheel.duration && !r.closed);
+}
+function changePublic(r,w){
+  if(!canRunPublic(r))return;
+  const wheel=cleanArenaWheel(arenaWheel(w));
+  if(!wheel)return;
+  r.publicWheel={wheel,turn:r.publicWheel.turn+1,selected:-1,from:0,duration:0};
+  modal.close();
+  arenaPublish(r);
+}
+function spinPublic(r){
+  if(!canRunPublic(r) || !r.online)return;
+  const s=r.publicWheel;
+  s.turn++;
+  r.publicTimer=startWheelSpin(r,s,s.wheel.weights,()=>arenaPublish(r));
+  arenaPublish(r);
+}
 function arenaMove(r,seat,action,wheel,prop){
   if(!seat || seat.duration || seat.waiting || r.closed)return;
   if(r.props && !r.roundNo){
@@ -2475,16 +2557,11 @@ function arenaMove(r,seat,action,wheel,prop){
     Object.assign(seat,{wheel:clean,selected:-1,from:0});
   }else if(action==='spin'){
     const {weights}=roundWheel(seat);
-    seat.selected=pickIndex(weights);
-    seat.duration=3650;
-    seat.start=performance.now();
-    setTimeout(()=>{
-      if(r.closed || r.players.get(seat.key)!==seat)return;
-      seat.from=(360-wheelSlices(weights)[seat.selected].mid)%360;
-      seat.duration=0;
+    startWheelSpin(r,seat,weights,()=>{
+      if(r.players.get(seat.key)!==seat)return;
       if(r.props)seat.hits.push(seat.selected);
       arenaPublish(r);
-    },seat.duration);
+    });
   }else return;
   seat.turn++;
   arenaPublish(r);
@@ -2552,19 +2629,22 @@ function arenaJoin(r){
     arenaSend(r,'join',{name:r.nickname,handPublic:r.handPublic,wheel:!r.props && r.local?arenaWheel(r.local):undefined});
   }
 }
+function wheelState(s){
+  return {wheel:s.wheel,turn:s.turn,selected:s.selected,from:s.from,
+    duration:s.duration,elapsed:s.duration?performance.now()-s.start:0};
+}
 async function arenaPublish(r){
   if(r.closed)return;
   if(r.props && r.roundNo)advanceRound(r);
   const players=Array.from(r.players.values(),s=>({
-    key:s.key,number:s.number,name:s.name,wheel:s.wheel,turn:s.turn,selected:s.selected,from:s.from,
+    key:s.key,number:s.number,name:s.name,...wheelState(s),
     ...(r.props?{waiting:s.waiting,ended:s.ended,plays:[],ready:s.ready,
       liveWeights:['spin','after','result'].includes(r.phase)?s.liveWeights:null,
       spins:['spin','after','result'].includes(r.phase)?s.spins||1:1,hits:[...(s.hits||[])],
-      results:r.phase==='result'?s.results:null}:{}),
-    duration:s.duration,elapsed:s.duration?performance.now()-s.start:0
+      results:r.phase==='result'?s.results:null}:{})
   }));
   const state={seq:++r.seq,roundNo:r.roundNo,deck:r.deck,players,
-    ...(r.props?{phase:r.phase,cue:r.cue,phaseMs:r.phaseMs,phaseElapsed:r.phaseMs?performance.now()-r.phaseStart:0}:{}),
+    ...(r.props?{publicWheel:wheelState(r.publicWheel),phase:r.phase,cue:r.cue,phaseMs:r.phaseMs,phaseElapsed:r.phaseMs?performance.now()-r.phaseStart:0}:{}),
     crowd:Array.from(r.crowd.values(),s=>s.name)};
   const local=r.players.get(r.key);
   const privatePlayers=r.props?players.map(s=>s.key===r.key?{...s,hand:[...local.hand],deal:local.deal,plays:[...local.plays]}:s):players;
@@ -2604,6 +2684,12 @@ function validRoundSeat(s){
       s.liveWeights.every(x=>Number.isFinite(x) && x>=0 && x<=1e120) && s.liveWeights.some(x=>x>0))) &&
     (!s.results || (Array.isArray(s.results) && s.results.length===n && s.results.every(x=>typeof x==='string' && /^[0-9]{1,400}$/.test(x))));
 }
+function validWheelState(s){
+  return s && cleanArenaWheel(s.wheel) && Number.isSafeInteger(s.turn) && s.turn>=0 &&
+    Number.isInteger(s.selected) && s.selected>=-1 && s.selected<s.wheel.items.length &&
+    Number.isFinite(s.from) && Number.isFinite(s.elapsed) && s.elapsed>=0 && [0,3650].includes(s.duration) &&
+    (!s.duration || s.selected>=0);
+}
 async function arenaSnapshot(r,payload){
   if(r.closed || payload.length>200000)return;
   const state=await openArenaPacket(r.aes,r.verify,payload.toString());
@@ -2612,14 +2698,12 @@ async function arenaSnapshot(r,payload){
   if(r.props && state.roundNo && (!Object.hasOwn(roundPhases,state.phase) ||
     !Number.isFinite(state.phaseMs) || !Number.isFinite(state.phaseElapsed)))return;
   if(r.props && (!validDeck(state.deck) || !state.players?.length || !Number.isSafeInteger(state.roundNo) || state.roundNo<0))return;
+  if(r.props && state.publicWheel!==undefined && !validWheelState(state.publicWheel))return;
   if(!Number.isSafeInteger(state.seq) || state.seq<=(r.state?.seq||0) ||
     !Array.isArray(state.players) || !Array.isArray(state.crowd) || state.players.length>12 ||
-    !state.players.every(s=>cleanArenaWheel(s.wheel) && typeof s.name==='string' &&
+    !state.players.every(s=>validWheelState(s) && typeof s.name==='string' &&
       (r.props?validRoundSeat(s):!s.prop && !s.moves && !s.plays) &&
-      typeof s.key==='string' && Number.isSafeInteger(s.number) && Number.isSafeInteger(s.turn) &&
-      Number.isInteger(s.selected) && s.selected>=-1 && s.selected<s.wheel.items.length &&
-      Number.isFinite(s.from) && Number.isFinite(s.elapsed) && [0,3650].includes(s.duration) &&
-      (!s.duration || s.selected>=0)) || !state.crowd.every(n=>typeof n==='string'))return;
+      typeof s.key==='string' && Number.isSafeInteger(s.number)) || !state.crowd.every(n=>typeof n==='string'))return;
   if(r.props && ['before','after'].includes(state.phase)){
     if(!state.cue || !state.players.some(s=>!s.waiting && s.number===state.cue.number) ||
        !Number.isInteger(state.cue.step) || state.cue.step<0 || state.cue.step>=12*maxHandLimit ||
@@ -2809,6 +2893,58 @@ function arenaRoster(r){
     escapeText(s.name)+(s.key===r.key?'（我）':'')+'</li>').join('')+
     r.state.crowd.map(name=>'<li><b>观众</b>'+escapeText(name)+'</li>').join('');
 }
+function initPublicPanel(r){
+  r.publicCard={frame:0};
+  $('publicToggle').onclick=()=>{
+    const panel=$('publicPanel'),expanded=panel.classList.toggle('expanded');
+    $('publicToggle').setAttribute('aria-expanded',String(expanded));
+    $('publicToggle').textContent=expanded?'收起':'展开';
+    $('publicBody').hidden=!expanded;
+    if(expanded)panel.scrollIntoView({block:'nearest'});
+  };
+  if(!r.host){
+    $('publicActions').remove();
+    return;
+  }
+  r.publicWheel={wheel:arenaWheel({name:'数字转盘',items:['1','2','3','4','5','6']}),turn:0,selected:-1,from:0,duration:0};
+  $('publicActions').hidden=false;
+  $('publicSpin').onclick=()=>spinPublic(r);
+  $('publicSwap').onclick=()=>arenaPick(null,r,true);
+  $('publicEdit').onclick=()=>{
+    if(canRunPublic(r))editor(r.publicWheel.wheel,false,w=>changePublic(r,w),true);
+  };
+}
+function drawPublic(r,s){
+  $('publicPanel').hidden=!s;
+  if(!s)return;
+  const card=r.publicCard,w=s.wheel,out=$('publicOutcome');
+  if(card.turn===s.turn && card.duration===s.duration)return;
+  cancelAnimationFrame(card.frame);
+  card.turn=s.turn;
+  card.duration=s.duration;
+  const stamp=JSON.stringify(w);
+  if(card.stamp!==stamp){
+    card.stamp=stamp;
+    $('publicName').textContent=w.name;
+    $('publicWheel').innerHTML=wheelMarkup(w.items,w.weights).replace('id="disc"','class="arenaDisc"');
+    showOdds('publicOdds',w);
+    $('publicOdds').hidden=false;
+  }
+  const disc=$('publicWheel').querySelector('.arenaDisc');
+  const done=()=>{
+    out.classList.toggle('done',s.selected>=0);
+    if(s.selected<0)out.textContent=r.host?'可随时转动、更换或编辑':'等待房主转动';
+    else out.innerHTML='抽中「'+escapeText(w.items[s.selected])+'」'+attrBadge(w.attributes?.[s.selected]);
+  };
+  if(s.duration){
+    out.classList.remove('done');
+    out.textContent='转动中…';
+    animate({...s,start:performance.now()-s.elapsed},w.weights,r.host,done,disc,card);
+  }else{
+    disc.style.transform='rotate('+s.from+'deg)';
+    done();
+  }
+}
 function arenaControls(r){
   const me=r.state?.players.find(s=>s.key===r.key);
   const active=r.online && !r.closed;
@@ -2831,6 +2967,10 @@ function arenaControls(r){
     document.querySelectorAll('.arenaBtns button').forEach(b=>b.disabled=busy);
     const text=me?.duration?'转动中…':r.pending?'正在同步…':'开始转动';
     if(spin.textContent!==text)spin.textContent=text;
+  }
+  if(r.props && r.host){
+    $('publicEdit').disabled=$('publicSwap').disabled=!canRunPublic(r);
+    $('publicSpin').disabled=!canRunPublic(r) || !active;
   }
   if(r.props && r.state)propControls(r,me,active);
 }
@@ -2957,6 +3097,7 @@ function arenaDraw(r,state){
   const reveal=state.phase==='result' && r.state?.phase!=='result';
   if(r.props && state.roundNo && r.state?.roundNo===0 && modal.open)modal.close();
   r.state=state;
+  if(r.props)drawPublic(r,state.publicWheel);
   if(r.props)showSpotlight(r,state);
   for(const [key,card] of r.cards){
     if(!state.players.some(s=>s.key===key && String(s.number)===card.el.dataset.seat)){
@@ -3058,6 +3199,8 @@ function arenaStop(r,reason){
   r.client?.end(r.host?r.topic:r.topic+'/input',r.bye);
   clearTimeout(r.phaseTimer);
   clearTimeout(r.impactTimer);
+  clearTimeout(r.publicTimer);
+  if(r.publicCard)cancelAnimationFrame(r.publicCard.frame);
   for(const card of r.cards.values())cancelAnimationFrame(card.frame);
   modal.close();
   if(reason){
@@ -3096,6 +3239,7 @@ async function startArena(invite,wheel,props=invite?.[0].startsWith('#props-')||
   soundButton();
   $('full').hidden=!document.fullscreenEnabled || playing;
   $('arenaTitle').textContent=mode;
+  if(props)initPublicPanel(r);
   $('pickRoomWheel').onclick=()=>arenaPick(null,r);
   $('pickRoomDeck').onclick=()=>selectDeck(r);
   $('startGame').onclick=()=>startPropGame(r);
