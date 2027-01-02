@@ -342,7 +342,7 @@ body:not(.invited) .intro p{margin:16px 0 22px}
 #roundProgress{font-size:16px;font-weight:bold}
 #nextRound{margin-left:auto;height:43px;font-size:16px}
 #arena .arenaBtns #useProp{background:#daccff;width:100%;font-size:16px;height:44px}
-.propTag{font-size:14px;font-weight:bold;margin:10px auto 0;width:fit-content;max-width:100%;overflow-wrap:anywhere;padding:6px 14px;background:#fffefa;border:2px solid;border-radius:14px}
+.propTag{font-size:14px;font-weight:bold;margin:10px auto 0;width:fit-content;max-width:100%;overflow-wrap:anywhere;text-wrap:balance;padding:6px 14px;background:#fffefa;border:2px solid;border-radius:14px;max-height:8em;overflow:auto;line-height:1.55}
 #propChoices{display:grid;gap:10px;margin:15px 0 18px}
 .propChoice{display:flex;justify-content:flex-start;gap:12px;background:white;padding:10px 12px;text-align:left;border:2px solid #c8bfae;border-radius:16px}
 .propChoice[aria-pressed=true]{border-color:var(--ink);background:#efe7ff;box-shadow:1px 3px var(--ink)}
@@ -420,10 +420,10 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
 .deckStep{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;border:2px solid;border-radius:13px;background:#fff}
 .deckStep button{height:40px;font-size:23px;line-height:1;background:#ddcfff;border-radius:11px 0 0 11px}
 .deckSizes>div+div button{background:#bcebd6}
-.deckSizes .drawStep{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:inherit}
 .deckSizes .drawStep label{margin:0}
-.drawStep small{display:block;color:#65594f;font-size:12px;font-weight:500;margin-top:2px}
+.drawStep small{display:block;color:#65594f;font-size:12px;font-weight:500;margin:2px 0 6px}
 .deckSizes .drawStep button{background:#ffdf86}
+.deckSizes .drawStep:last-child button{background:#ffcfb8}
 .deckStep button:last-child{border-radius:0 11px 11px 0}
 .deckStep button:disabled{opacity:.4}
 .deckStep input{padding:0;min-width:0;text-align:center;font-size:18px;font-weight:bold;height:36px;border:0;appearance:textfield;outline-offset:-3px}
@@ -437,7 +437,8 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
 .deckRow b[data-type="equal"]{background:#bcebd6}
 #deckForm .deckRow input{margin:0;padding:8px 3px;text-align:center;height:42px;width:100%;min-width:0;font-size:16px}
 .deckHead{font-size:13px;color:#65594f;margin-top:20px;font-weight:bold}
-.deckTotal{font-size:15px;font-weight:bold;margin:16px 0 8px}
+.deckTotal{font-size:15px;font-weight:bold;margin:16px 0 8px;line-height:1.5}
+.deckTotal,.deckCard .label small,.wheelChoice .deckArt+.label small{white-space:pre-line}
 .deckTotal.invalid{color:#a8332c}
 .lobbyChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;text-align:left}
 .lobbyChoices>div{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;padding:14px 15px;border-radius:17px;background:#fbdfcc}
@@ -562,7 +563,7 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
       <div class="lobbyDeck" aria-hidden="true"><b>×2</b><b>−1</b><b>＝</b></div>
       <div><h2>准备大厅</h2>
       <p id="lobbyDeal"></p>
-      <p>每轮转一次，转动前最多用一张卡。</p></div>
+      <p id="lobbyUse"></p></div>
     </div>
     <div class="lobbyBody">
       <div class="lobbyChoices">
@@ -1638,15 +1639,52 @@ function allowedProp(wheel,prop){
   if(prop.type==='equal')return new Set(active).size>1;
   return active.length>1 && Number.isInteger(prop.index) && wheel.weights[prop.index]>0;
 }
+function applyProp(wheel,{type,index}){
+  const weights=wheel.weights.map((w,i)=>type==='equal'?Number(w>0):i!==index?w:type==='double'?w*2:0);
+  return {...wheel,weights};
+}
 function roundWheel(s){
-  if(!s.prop)return s.wheel;
-  const {type,index}=s.prop;
-  const weights=s.wheel.weights.map((w,i)=>type==='equal'?Number(w>0):i!==index?w:type==='double'?w*2:0);
-  return {...s.wheel,weights};
+  return s.plays?s.plays.reduce(applyProp,s.wheel):s.wheel;
+}
+function roundUse(deck){
+  return deck.roundUse===undefined?1:deck.roundUse;
+}
+function useRule(deck){
+  const limit=roundUse(deck);
+  return limit?'每人每轮转一次，转动前最多用 '+limit+' 张卡。':'每人每轮转一次，本局不能用卡。';
+}
+function canPlay(seat,deck,prop){
+  return (seat.plays?.length||0)<roundUse(deck) && allowedProp(roundWheel(seat),prop) && seat.hand?.includes(prop.type);
+}
+// Send single plays in the original format. For long sequences, signed one-based
+// indices keep room snapshots small (+ double, - exclude, 0 equal).
+function packPlays({plays,...seat}){
+  if(plays.length<=1)return {...seat,prop:plays[0]||null};
+  return {...seat,moves:plays.map(c=>c.type==='equal'?0:(c.index+1)*(c.type==='double'?1:-1))};
+}
+function readPlays(seat,deck){
+  const {moves,prop}=seat;
+  if(moves!==undefined && (prop || !Array.isArray(moves) || moves.length>roundUse(deck) ||
+    !moves.every(i=>Number.isInteger(i) && Math.abs(i)<=seat.wheel.items.length)))return false;
+  const plays=moves?moves.map(i=>i===0?{type:'equal',index:null}:
+    {type:i>0?'double':'skip',index:Math.abs(i)-1}):prop?[prop]:[];
+  if(plays.length>roundUse(deck))return false;
+  let wheel=seat.wheel;
+  for(const card of plays){
+    if(!allowedProp(wheel,card))return false;
+    wheel=applyProp(wheel,card);
+  }
+  seat.plays=plays;
+  return true;
 }
 function propLabel(s){
-  const c=s.prop;
-  return propTypes[c.type].title+(c.type==='equal'?'':' · '+s.wheel.items[c.index]);
+  const groups=[];
+  for(const c of s.plays){
+    const label=propTypes[c.type].title+(c.type==='equal'?'':' · '+s.wheel.items[c.index]);
+    if(groups.at(-1)?.label===label)groups.at(-1).count++;
+    else groups.push({label,count:1});
+  }
+  return groups.map(g=>g.label+(g.count>1?' ×'+g.count:'')).join(' → ');
 }
 function roundProgress(players){
   const active=players.filter(s=>!s.waiting);
@@ -1671,6 +1709,7 @@ function validDeck(d){
   return d && typeof d.name==='string' && d.name.trim().length>0 && d.name.length<=16 &&
     Number.isInteger(handLimit(d)) && handLimit(d)>=1 && handLimit(d)<=maxHandLimit &&
     Number.isInteger(roundDraw(d)) && roundDraw(d)>=0 && roundDraw(d)<=maxHandLimit &&
+    Number.isInteger(roundUse(d)) && roundUse(d)>=0 && roundUse(d)<=maxHandLimit &&
     validCounts(d.start,handLimit(d)) && validWeights(d.weights,deckTypes.length);
 }
 const decks=Array.isArray(data.decks)?data.decks.filter(validDeck):[];
@@ -1683,7 +1722,7 @@ function deckSummary(deck){
   return deckTypes.map((type,i)=>deck.start[i]?propTypes[type].title+' ×'+deck.start[i]:'').filter(Boolean).join('、')||'不发起手牌';
 }
 function deckLabel(deck){
-  return '起手 '+totalWeight(deck.start)+' 张 · '+(roundDraw(deck)?'每轮抽 '+roundDraw(deck)+' 张':'不补牌')+' · 上限 '+handLimit(deck)+' 张';
+  return '起手 '+totalWeight(deck.start)+' 张 · 上限 '+handLimit(deck)+' 张\n每轮抽 '+roundDraw(deck)+' 张 · 最多用 '+roundUse(deck)+' 张';
 }
 function deckArt(){
   return '<span class="deckArt" aria-hidden="true"><b>×2</b><b>−1</b><b>＝</b></span>';
@@ -1727,16 +1766,17 @@ function deckEditor(index=-1,room=null){
     '<input id="deckName" required maxlength="16" placeholder="例如，双倍好运" autocomplete="off">'+
     '<div class="deckSizes">'+deckStepper('openingSize','起手数量',totalWeight(d.start),0)+
       deckStepper('handLimit','手牌上限',handLimit(d),1)+
-      deckStepper('roundDraw','每轮抽牌',roundDraw(d),0,'第二轮起 · 0 张停抽')+'</div>'+
+      deckStepper('roundDraw','每轮抽牌',roundDraw(d),0,'第二轮起 · 0 张停抽')+
+      deckStepper('roundUse','每轮用牌',roundUse(d),0,'每人上限 · 0 张禁用')+'</div>'+
     '<div class="deckRow deckHead"><span>道具卡</span><span>起手</span><span>抽牌权重</span><span>概率</span></div>'+row+
     '<p class="deckTotal" id="deckTotal" role="status"></p>'+
-    '<p class="guide">起手按比例分配，也可单独修改。每张牌独立按权重抽取，允许重复，最多补到手牌上限。</p>'+
+    '<p class="guide">起手按比例分配，也可单独修改。按权重抽牌，满手停抽。转动前可连续用牌，按顺序生效。</p>'+
     '<p class="error" id="deckError" role="alert"></p><div class="actions">'+
     (current && decks.length>1?'<button class="danger" type="button" id="deleteDeck">删除卡组</button>':'')+
     '<button type="submit" class="primary">'+(room?'保存并选用':'保存卡组')+'</button></div></form>');
   $('deckName').value=d.name;
   const read=selector=>Array.from($('deckForm').querySelectorAll(selector),i=>i.valueAsNumber);
-  const opening=$('openingSize'),limit=$('handLimit'),draw=$('roundDraw'),rows=$('deckForm').querySelectorAll('.dealQty');
+  const opening=$('openingSize'),limit=$('handLimit'),draw=$('roundDraw'),use=$('roundUse'),rows=$('deckForm').querySelectorAll('.dealQty');
   let mix=d.start;
   function preview(field){
     const weights=read('.drawQty'),total=totalWeight(weights);
@@ -1754,13 +1794,16 @@ function deckEditor(index=-1,room=null){
     opening.nextElementSibling.disabled=opening.valueAsNumber>=Math.min(cap,maxHandLimit);
     limit.previousElementSibling.disabled=cap<=Math.max(1,sum);
     limit.nextElementSibling.disabled=cap>=maxHandLimit;
-    draw.previousElementSibling.disabled=amount<=0;
-    draw.nextElementSibling.disabled=amount>=maxHandLimit;
+    for(const field of [draw,use]){
+      field.previousElementSibling.disabled=field.valueAsNumber<=0;
+      field.nextElementSibling.disabled=field.valueAsNumber>=maxHandLimit;
+    }
     const problem=!limit.validity.valid?'手牌上限可设为 1–'+maxHandLimit+' 张':
       !draw.validity.valid?'每轮抽牌可设为 0–'+maxHandLimit+' 张':
+      !use.validity.valid?'每轮用牌可设为 0–'+maxHandLimit+' 张':
       sum>cap?'起手共 '+sum+' 张，超过手牌上限 '+cap+' 张':
       !validCounts(start,cap) || opening.valueAsNumber!==sum?'请填写有效的起手数量':'';
-    const config={name:$('deckName').value.trim(),start,weights,handLimit:cap,roundDraw:amount};
+    const config={name:$('deckName').value.trim(),start,weights,handLimit:cap,roundDraw:amount,roundUse:use.valueAsNumber};
     $('deckTotal').textContent=problem||(sum===cap && cap<maxHandLimit?'起手已满 '+cap+' 张，增加前请先提高上限':deckLabel(config));
     $('deckTotal').classList.toggle('invalid',!!problem);
     $('deckForm').querySelectorAll('output').forEach((o,i)=>{
@@ -1770,7 +1813,7 @@ function deckEditor(index=-1,room=null){
     return {problem,config};
   }
   $('deckForm').oninput=event=>preview(event.target);
-  for(const field of [opening,limit,draw]){
+  for(const field of [opening,limit,draw,use]){
     field.previousElementSibling.onclick=()=>{field.stepDown();preview(field)};
     field.nextElementSibling.onclick=()=>{field.stepUp();preview(field)};
   }
@@ -1831,6 +1874,7 @@ function lobbySelection(r){
   $('lobbyWheelName').textContent=wheel.name;
   $('lobbyDeckName').textContent=deck.name;
   const draw=roundDraw(deck);
+  $('lobbyUse').textContent=useRule(deck);
   $('lobbyDeal').textContent='开局每人 '+totalWeight(deck.start)+' 张牌，'+(draw?'第二轮起每轮抽 '+draw+' 张':'之后不再抽牌')+'，手牌上限 '+handLimit(deck)+' 张。';
   $('pickRoomWheel').hidden=$('pickRoomDeck').hidden=!r.host || r.closed;
   const total=totalWeight(deck.weights);
@@ -1904,14 +1948,14 @@ function startNextRound(r){
   r.roundNo++;
   for(const s of r.players.values()){
     dealHand(s,r.deck);
-    Object.assign(s,{waiting:false,prop:null,selected:-1,from:0,turn:s.turn+1});
+    Object.assign(s,{waiting:false,plays:[],selected:-1,from:0,turn:s.turn+1});
   }
   arenaPublish(r);
 }
 
 function arenaSeat(r,key,name,wheel){
   const number=++r.next;
-  return {key,number,name:name||'玩家 '+number,wheel,waiting:r.props && r.roundNo>0,hand:[],ready:r.host && key===r.key,prop:null,turn:0,from:0,selected:-1,duration:0};
+  return {key,number,name:name||'玩家 '+number,wheel,waiting:r.props && r.roundNo>0,hand:[],ready:r.host && key===r.key,plays:[],turn:0,from:0,selected:-1,duration:0};
 }
 function arenaMove(r,seat,action,wheel,prop){
   if(!seat || seat.duration || seat.waiting || r.closed)return;
@@ -1922,13 +1966,11 @@ function arenaMove(r,seat,action,wheel,prop){
     arenaPublish(r);
     return;
   }
-  if(r.props && (action==='change' || seat.selected>=0 || (seat.prop && action!=='spin')))return;
+  if(r.props && (action==='change' || seat.selected>=0))return;
   if(action==='card'){
-    if(!r.props || !allowedProp(seat.wheel,prop))return;
-    const idx=seat.hand.indexOf(prop.type);
-    if(idx<0)return;
-    seat.hand.splice(idx,1);
-    seat.prop={type:prop.type,index:prop.type==='equal'?null:prop.index};
+    if(!r.props || !canPlay(seat,r.deck,prop))return;
+    seat.hand.splice(seat.hand.indexOf(prop.type),1);
+    seat.plays.push({type:prop.type,index:prop.type==='equal'?null:prop.index});
   }else if(action==='change'){
     const clean=cleanArenaWheel(wheel);
     if(!clean)return;
@@ -2015,7 +2057,7 @@ async function arenaPublish(r){
   if(r.closed)return;
   const players=Array.from(r.players.values(),s=>({
     key:s.key,number:s.number,name:s.name,wheel:s.wheel,turn:s.turn,selected:s.selected,from:s.from,
-    ...(r.props?{waiting:s.waiting,prop:s.prop,ready:s.ready,cardCount:s.hand.length}:{}),
+    ...(r.props?{waiting:s.waiting,plays:[...s.plays],ready:s.ready,cardCount:s.hand.length}:{}),
     duration:s.duration,elapsed:s.duration?performance.now()-s.start:0
   }));
   const state={seq:++r.seq,roundNo:r.roundNo,deck:r.deck,players,crowd:Array.from(r.crowd.values(),s=>s.name)};
@@ -2028,6 +2070,7 @@ async function arenaPublish(r){
         if(s.key!==r.key && !s.waiting)s.pocket=await sealHand(r.players.get(s.key));
       }));
     }
+    if(r.props)state.players=players.map(packPlays);
     const text=await packet(r,state);
     if(!r.closed && r.client.connected)r.client.publish(r.topic,text);
   }
@@ -2035,8 +2078,8 @@ async function arenaPublish(r){
 function arenaCommand(r,wheel,prop){
   const self=r.state?.players.find(s=>s.key===r.key);
   if(!r.playing || !self || self.duration || r.pending || !r.online || r.closed)return;
-  if(r.props && (wheel || !r.state.roundNo || self.waiting || self.selected>=0 || (self.prop && (wheel || prop))))return;
-  if(prop && (!r.props || !self.hand?.includes(prop.type) || !allowedProp(self.wheel,prop)))return;
+  if(r.props && (wheel || !r.state.roundNo || self.waiting || self.selected>=0))return;
+  if(prop && (!r.props || !canPlay(self,r.state.deck,prop)))return;
   const action=prop?'card':wheel?'change':'spin',next=wheel?arenaWheel(wheel):undefined;
   if(r.host){
     if(wheel)r.local=wheel;
@@ -2056,7 +2099,7 @@ async function arenaSnapshot(r,payload){
   if(!Number.isSafeInteger(state.seq) || state.seq<=(r.state?.seq||0) ||
     !Array.isArray(state.players) || !Array.isArray(state.crowd) || state.players.length>12 ||
     !state.players.every(s=>cleanArenaWheel(s.wheel) && typeof s.name==='string' &&
-      (!s.prop || (r.props && allowedProp(s.wheel,s.prop))) &&
+      (r.props?readPlays(s,state.deck):!s.prop && !s.moves && !s.plays) &&
       typeof s.key==='string' && Number.isSafeInteger(s.number) && Number.isSafeInteger(s.turn) &&
       Number.isInteger(s.selected) && s.selected>=-1 && s.selected<s.wheel.items.length &&
       Number.isFinite(s.from) && Number.isFinite(s.elapsed) && [0,3650].includes(s.duration) &&
@@ -2117,8 +2160,10 @@ function renderHand(me,deck){
 
 function chooseProp(r){
   const seat=r.state.players.find(s=>s.key===r.key);
-  if(!seat || seat.waiting || seat.prop || seat.selected>=0 || r.pending)return;
-  const w=seat.wheel;
+  if(!seat || seat.waiting || seat.selected>=0 || r.pending)return;
+  const left=roundUse(r.state.deck)-seat.plays.length;
+  if(left<=0)return;
+  const w=roundWheel(seat);
   const options=w.items.map((item,index)=>'<option value="'+index+'" '+(w.weights[index]?'':'disabled')+'>'+
     escapeText(item)+' · '+escapeText(probability(w.weights[index],totalWeight(w.weights)))+'</option>').join('');
   const types=deckEntries(r.state.deck).map(([type,card])=>{
@@ -2127,7 +2172,7 @@ function chooseProp(r){
     return '<button class="propChoice" data-card="'+type+'" aria-pressed="false" '+(valid?'':'disabled')+'>'+
       '<b>'+card.mark+'</b><span><strong>'+card.title+'</strong><small>'+card.description+'</small></span><span class="stock">×'+count+'</span></button>';
   }).join('');
-  show(heading('选择道具卡')+'<p class="guide">本轮可用一张，也可以直接转动。用卡后本轮不能再换盘或编辑。</p>'+
+  show(heading('选择道具卡')+'<p class="guide">本轮还可用 '+left+' 张。效果按出牌顺序生效，也可以直接转动。</p>'+
     '<div id="propChoices">'+types+'</div><label id="targetLabel" for="propTarget">选择生效的选项</label>'+
     '<select id="propTarget">'+options+'</select><p id="propPreview" role="status"></p>'+
     '<button class="primary" id="playCard" disabled>确认使用</button>');
@@ -2137,7 +2182,7 @@ function chooseProp(r){
   function preview(){
     const prop=selection();
     if(!allowedProp(w,prop))return;
-    const {weights}=roundWheel({wheel:w,prop});
+    const {weights}=applyProp(w,prop);
     const equal=selected==='equal';
     target.hidden=$('targetLabel').hidden=equal;
     const i=equal?weights.findIndex(x=>x>0):prop.index;
@@ -2176,11 +2221,14 @@ function propControls(r,me,active){
   if(!me || !$('arenaSpin'))return;
   const blocked=!active || me.waiting || me.selected>=0 || !!r.pending;
   renderHand(me,r.state.deck);
-  const card=$('useProp'),index=me.wheel.weights.findIndex(x=>x>0);
-  const playable=me.hand?.some(type=>allowedProp(me.wheel,{type,index}));
-  card.disabled=blocked || !!me.prop || !playable;
+  const card=$('useProp'),wheel=roundWheel(me),index=wheel.weights.findIndex(x=>x>0);
+  const limit=roundUse(r.state.deck),used=me.plays.length;
+  const playable=me.hand?.some(type=>allowedProp(wheel,{type,index}));
+  card.disabled=blocked || used>=limit || !playable;
   card.hidden=me.waiting;
-  card.textContent=me.prop?'本轮已用卡':me.selected>=0?'本轮未用卡':!playable?'当前转盘暂无可用牌':'使用道具卡';
+  card.textContent=!limit?'本局禁用道具卡':me.selected>=0?'本轮已用 '+used+' 张':
+    used>=limit?'本轮已用满 '+limit+' 张':!playable?'暂无可用牌':
+    '使用道具卡 · '+used+' / '+limit;
   $('arenaSpin').disabled=blocked;
   if(me.waiting)$('arenaSpin').textContent='下轮加入';
   else if(me.selected>=0 && !me.duration)$('arenaSpin').textContent='本轮已转动';
@@ -2206,7 +2254,7 @@ function arenaControls(r){
     !me?(r.state.players.length>=12?'玩家已满，正在观战。有空位时将自动加入。':'正在加入房间…'):
     r.props?(me.waiting?'本轮已经开始，你将在下一轮加入。':
       roundProgress(r.state.players).complete?(r.host?'所有玩家已完成，查看结果后可开启下一轮。':'本轮已结束，等待房主开启下一轮。'):
-      (r.host?'请保持此页打开。':'')+'每轮转一次，转动前最多用一张道具卡。新玩家下轮加入。'):
+      (r.host?'请保持此页打开。':'')+useRule(r.state.deck)+'新玩家下轮加入。'):
     r.host?'你是房主，请保持此页打开。每位玩家可以独立转动自己的转盘。':'你的转盘排在最前面。随时可以转动，不用等其他人。';
   if($('arenaNote').textContent!==note)$('arenaNote').textContent=note;
   const spin=$('arenaSpin');
@@ -2264,16 +2312,17 @@ function arenaDraw(r,state){
     cancelAnimationFrame(card.frame);
     if(r.props){
       const tag=el.querySelector('.propTag');
-      tag.hidden=!s.prop;
-      tag.textContent=s.prop?propLabel(s):'';
+      tag.hidden=!s.plays.length;
+      tag.textContent=propLabel(s);
+      tag.scrollTop=tag.scrollHeight;
     }
     if(card.stamp!==stamp){
       el.querySelector('h3').textContent=w.name;
       el.querySelector('.spinner').innerHTML=wheelMarkup(w.items,w.weights).replace('id="disc"','class="arenaDisc"');
       showOdds('laneOdds'+s.number,w.items,w.weights);
-      if(s.prop)$('laneOdds'+s.number).hidden=false;
       card.stamp=stamp;
     }
+    if(r.props)$('laneOdds'+s.number).hidden=!s.plays.length && w.items.length<=12 && w.weights.every(n=>n===w.weights[0]);
     const disc=el.querySelector('.arenaDisc');
     const done=()=>{
       result.classList.toggle('done',s.selected>=0);
