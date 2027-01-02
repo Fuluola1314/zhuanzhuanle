@@ -407,6 +407,39 @@ body:not(.invited) .intro p{margin:16px 0 22px}
 .handCards span[data-type="equal"]{background:#bcebd6}
 .handCards span.absent{background:#f3f0ec;color:#796f66}
 #arena .arenaBtns #useProp{height:40px}
+#spotlight{max-width:810px;margin:0 auto 22px;background:var(--scene);border:var(--line);box-shadow:var(--lift);border-radius:25px;overflow:hidden;scroll-margin-top:12px}
+.spotHead{display:flex;align-items:center;gap:10px;background:#fffefa;padding:13px 18px;border-bottom:var(--line)}
+.spotHead span{white-space:nowrap;font-size:14px;font-weight:800}
+#spotSeat{padding:5px 11px;color:white;background:var(--ink);border-radius:22px}
+#spotName{flex:1;min-width:0;overflow-wrap:anywhere;font-size:19px}
+.spotBody{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:24px;padding:24px}
+#spotWheel{margin:auto;width:min(100%,46vh,350px)}
+#spotWheel .arenaDisc{transform-origin:0 0}
+.spotStory{text-align:center;border:var(--line);border-radius:20px;box-shadow:2px 4px var(--ink);background:#fffefa;padding:22px 14px;min-width:0;overflow-wrap:anywhere}
+.spotStory p{margin:0;text-wrap:balance;line-height:1.5}
+#spotTitle{display:flex;justify-content:center;align-items:center;gap:12px;font-size:26px;margin:14px 0}
+#spotMark{display:grid;place-items:center;min-width:44px;height:54px;background:var(--mark);font-size:21px;border:2px solid;box-shadow:2px 3px;border-radius:9px;transform:rotate(-9deg)}
+#spotTarget{font-size:18px;font-weight:bold}
+#spotEffect{display:block;padding:10px;background:#bcebd6;border-radius:12px;font-size:18px;margin-top:15px}
+#spotEffect.pending{background:#f3eee7;color:#6a5c51}
+@media(max-width:670px){
+  .spotHead{padding:10px;gap:7px}
+  #spotSeat{padding:4px 8px}
+  #spotName{font-size:16px}
+  .spotHead span{font-size:12px}
+  .spotBody{grid-template-columns:minmax(0,1fr);padding:12px;gap:12px}
+  #spotWheel{width:min(100%,34dvh,300px)}
+  .spotStory{padding:12px 9px;font-size:14px}
+  #spotTitle{font-size:21px;margin:8px 0}
+  #spotMark{min-width:34px;height:40px;font-size:16px}
+  #spotTarget,#spotEffect{font-size:16px}
+  #spotEffect{padding:8px;margin-top:9px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .spotStory.arriving{animation:spotEnter .35s ease-out}
+  #spotEffect:not(.pending){animation:spotEnter .25s ease-out}
+  @keyframes spotEnter{from{opacity:0;transform:translateY(10px) scale(.97)}}
+}
 #roundSteps{display:grid;width:100%;gap:4px;grid-template-columns:1fr 1fr 1.55fr 1fr 1.55fr 1fr}
 #roundSteps span{background:#fffaf4a8;color:#72677c;text-align:center;padding:7px 0;border-radius:10px;font-size:14px;font-weight:bold}
 #roundSteps .past{background:#bcebd6;color:#225840}
@@ -422,14 +455,14 @@ body:not(.invited) .intro p{margin:16px 0 22px}
 #arena .playActions #useProp{font-size:clamp(13px,4vw,15px);padding:0 4px;flex:1}
 #arena .playActions #finishCards{width:auto;min-width:64px;height:40px;font-size:16px;padding:0 14px}
 .handCards:has(span:nth-child(4)){display:grid;grid-template-columns:1fr 1fr}
-.cardFlight{position:absolute;z-index:2;pointer-events:none;border:3px solid;border-radius:10px;display:grid;place-items:center;width:48px;height:58px;font-size:23px;font-weight:900;background:#ffda73;box-shadow:2px 4px var(--ink);animation:flyCard var(--beat) ease-in-out var(--offset) both}
+.cardFlight{position:absolute;left:var(--target-x);top:var(--target-y);z-index:2;pointer-events:none;border:3px solid;border-radius:10px;display:grid;place-items:center;width:48px;height:58px;font-size:23px;font-weight:900;background:#ffda73;box-shadow:2px 4px var(--ink);animation:flyCard var(--beat) ease-in-out var(--offset) both}
 .cardFlight[data-type=skip]{background:#ffb59d}
 .cardFlight[data-type=equal]{background:#a2e8c3}
 .cardFlight[data-type=shield],.deckRow b[data-type=shield],.propChoice[data-card=shield] b,.handCards span[data-type=shield]:not(.absent){background:#b1deff}
 @keyframes flyCard{
   0%{opacity:0;left:50%;top:70%;transform:translate(-50%,-50%) rotate(-20deg) scale(.5)}
   20%{opacity:1;left:50%;top:51%;transform:translate(-50%,-50%) rotate(-10deg) scale(1.25)}
-  52%{transform:translate(-50%,-50%) scale(.95);box-shadow:0 0 0 0 #fff}
+  52%{left:var(--target-x);top:var(--target-y);transform:translate(-50%,-50%) scale(.95);box-shadow:0 0 0 0 #fff}
   64%{transform:translate(-50%,-50%) scale(1.13);box-shadow:0 0 0 12px #fff9}
   80%{opacity:1}
   100%{opacity:0;transform:translate(-50%,-50%) scale(.9);box-shadow:0 0 0 28px #fff0}
@@ -635,6 +668,18 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
     <section id="roundResults" hidden aria-label="本轮结果"></section>
     <button id="nextRound" class="primary" hidden>开始下一轮</button>
   </div>
+  <section id="spotlight" hidden aria-label="转盘结算">
+    <div class="spotHead"><span id="spotSeat"></span><strong id="spotName"></strong><span id="spotPosition"></span></div>
+    <div class="spotBody">
+      <div class="spinner" id="spotWheel"></div>
+      <div class="spotStory" aria-live="polite" aria-atomic="true">
+        <p id="spotActor"></p>
+        <h3 id="spotTitle"><b id="spotMark" aria-hidden="true"></b><span id="spotCard"></span></h3>
+        <p id="spotTarget"></p>
+        <strong id="spotEffect"></strong>
+      </div>
+    </div>
+  </section>
   <div id="arenaGrid"></div>
 </section>
 </main>
@@ -1738,11 +1783,13 @@ function useRule(deck){
 function canPlay(seat,deck,prop){
   return !seat.ended && seat.plays.length<roundUse(deck) && allowedProp(roundWheel(seat),prop,seat.plays) && seat.hand?.includes(prop.type);
 }
-// Send single plays in the original format. For long sequences, signed one-based
-// indices keep room snapshots small (+ double, - exclude, 0 equal).
+// Signed option indices, 0 for equal weights and a separate code for the shield.
+function moveCode(c){
+  return c.type==='shield'?maxOptions+1:c.type==='equal'?0:(c.index+1)*(c.type==='double'?1:-1);
+}
 function packPlays({plays,...seat}){
   if(plays.length<=1)return {...seat,prop:plays[0]||null};
-  return {...seat,moves:plays.map(c=>c.type==='shield'?maxOptions+1:c.type==='equal'?0:(c.index+1)*(c.type==='double'?1:-1))};
+  return {...seat,moves:plays.map(moveCode)};
 }
 function readPlays(seat,deck){
   const {moves,prop}=seat;
@@ -2001,23 +2048,56 @@ const roundPhases={deal:'发牌',play:'用牌',before:'转前结算',spin:'转�
 function phaseChange(r,phase,ms=0,next){
   clearTimeout(r.phaseTimer);
   r.phase=phase;
+  r.cue=null;
   r.phaseStart=performance.now();
   r.phaseMs=ms;
   if(next)r.phaseTimer=setTimeout(()=>{
     if(r.closed || r.phase!==phase)return;
-    phaseChange(r,next);
+    if(typeof next==='function')next();
+    else phaseChange(r,next);
     arenaPublish(r);
   },ms);
+}
+// The host advances one cue at a time. Seat numbers stay stable even if someone leaves.
+function nextCue(r,phase){
+  const post=phase==='after',prev=r.cue;
+  const seats=[...r.players.values()].filter(s=>!s.waiting);
+  for(const [i,s] of seats.entries()){
+    if(prev && s.number<prev.number)continue;
+    const effects=post?(hasShield(s)?[true]:[]):preEffects(s);
+    const step=s.number===prev?.number?prev.step+1:0;
+    if(step>=Math.max(1,effects.length))continue;
+    const ms=!effects.length?1150:post?2750:Math.max(1150,2450-150*Math.max(0,effects.length-3));
+    phaseChange(r,phase,ms,()=>nextCue(r,phase));
+    r.cue={number:s.number,step,position:i+1,total:seats.length};
+    return;
+  }
+  phaseChange(r,post?'result':'spin');
+}
+// Broadcast only effects that have reached the shared stage. The owner gets the full
+// selection separately with their hand. Shields stay secret through the spin.
+function revealedPlays(r,s){
+  if(!r.roundNo || s.waiting || ['deal','play'].includes(r.phase))return [];
+  if(r.phase==='result' || (r.phase==='after' && s.number<=r.cue.number))return s.plays;
+  if(r.phase==='before'){
+    if(s.number>r.cue.number)return [];
+    if(s.number===r.cue.number){
+      const shown=preEffects(s).slice(0,r.cue.step+1).reduce((sum,c)=>sum+c.count,0);
+      return s.plays.filter(c=>!propTypes[c.type].after).slice(0,shown);
+    }
+  }
+  return s.plays.filter(c=>!propTypes[c.type].after);
 }
 function advanceRound(r){
   const seats=[...r.players.values()].filter(s=>!s.waiting);
   if(!seats.length)return;
-  if(r.phase==='play' && seats.every(s=>s.ended)){
-    const beats=Math.max(...seats.map(s=>preEffects(s).length));
-    phaseChange(r,'before',beats?Math.min(15000,beats*1750):650,'spin');
+  if(r.cue && !seats.some(s=>s.number===r.cue.number)){
+    nextCue(r,r.phase);
+  }else if(r.phase==='play' && seats.every(s=>s.ended)){
+    nextCue(r,'before');
   }else if(r.phase==='spin' && roundProgress(seats).complete){
     for(const s of seats)s.waived=hasShield(s) && s.wheel.attributes?.[s.selected]==='惩罚';
-    phaseChange(r,'after',seats.some(hasShield)?2300:750,'result');
+    nextCue(r,'after');
   }
 }
 function beginRound(r){
@@ -2042,10 +2122,10 @@ async function setupHandKeys(r){
   r.handPublic=encode(await crypto.subtle.exportKey('spki',keys.publicKey));
 }
 function sealHand(s){
-  // Large hands travel as counts to keep the private payload small. Keep legacy hands readable.
-  const cards=s.hand.length>defaultHandLimit?{counts:deckTypes.map(t=>s.hand.filter(c=>c===t).length)}:s.hand;
-  // Older clients expect a single card name or status in the second slot.
-  const value=JSON.stringify(Array.isArray(s.deal)?[cards,null,s.deal]:[cards,s.deal]);
+  // One printable character per private move keeps even 99 plays within the hand envelope.
+  const cards={counts:deckTypes.map(t=>s.hand.filter(c=>c===t).length)};
+  const moves=s.plays.map(c=>String.fromCharCode(65+maxOptions+moveCode(c))).join('');
+  const value=JSON.stringify([cards,s.deal,moves]);
   if(s.sealed?.value!==value){
     const sealed=crypto.subtle.encrypt({name:'RSA-OAEP'},s.recipient,new TextEncoder().encode(value)).then(encode);
     s.sealed={value,sealed};
@@ -2056,12 +2136,13 @@ async function readHand(r,me,deck){
   if(!me || me.waiting || !me.pocket)return;
   if(r.pocket!==me.pocket){
     const bytes=await crypto.subtle.decrypt({name:'RSA-OAEP'},r.handKey,decode(me.pocket));
-    const [cards,single,counts]=JSON.parse(new TextDecoder().decode(bytes));
-    if(counts!==undefined && !validCounts(counts,Math.min(handLimit(deck),roundDraw(deck))))throw Error();
-    const hand=validCounts(cards?.counts,handLimit(deck))?deckStart({start:cards.counts}):cards;
-    if(!Array.isArray(hand) || hand.length>handLimit(deck) || !hand.every(c=>Object.hasOwn(propTypes,c)))throw Error();
+    const [cards,deal,encoded]=JSON.parse(new TextDecoder().decode(bytes));
+    if(Array.isArray(deal) && !validCounts(deal,Math.min(handLimit(deck),roundDraw(deck))))throw Error();
+    if(!validCounts(cards?.counts,handLimit(deck)) || typeof encoded!=='string')throw Error();
+    const own={wheel:me.wheel,moves:Array.from(encoded,c=>c.charCodeAt(0)-65-maxOptions)};
+    if(!readPlays(own,deck))throw Error();
     r.pocket=me.pocket;
-    r.myHand={hand,deal:counts??single};
+    r.myHand={hand:deckStart({start:cards.counts}),deal,plays:own.plays};
   }
   Object.assign(me,r.myHand);
 }
@@ -2179,14 +2260,15 @@ async function arenaPublish(r){
   if(r.props && r.roundNo)advanceRound(r);
   const players=Array.from(r.players.values(),s=>({
     key:s.key,number:s.number,name:s.name,wheel:s.wheel,turn:s.turn,selected:s.selected,from:s.from,
-    ...(r.props?{waiting:s.waiting,ended:s.ended,waived:s.waived,plays:[...s.plays],ready:s.ready,cardCount:s.hand.length}:{}),
+    ...(r.props?{waiting:s.waiting,ended:s.ended,waived:!!s.waived && (r.phase==='result' || s.number<=r.cue?.number),
+      plays:revealedPlays(r,s),ready:s.ready}:{}),
     duration:s.duration,elapsed:s.duration?performance.now()-s.start:0
   }));
   const state={seq:++r.seq,roundNo:r.roundNo,deck:r.deck,players,
-    ...(r.props?{phase:r.phase,phaseMs:r.phaseMs,phaseElapsed:r.phaseMs?performance.now()-r.phaseStart:0}:{}),
+    ...(r.props?{phase:r.phase,cue:r.cue,phaseMs:r.phaseMs,phaseElapsed:r.phaseMs?performance.now()-r.phaseStart:0}:{}),
     crowd:Array.from(r.crowd.values(),s=>s.name)};
   const local=r.players.get(r.key);
-  const privatePlayers=r.props?players.map(s=>s.key===r.key?{...s,hand:[...local.hand],deal:local.deal}:s):players;
+  const privatePlayers=r.props?players.map(s=>s.key===r.key?{...s,hand:[...local.hand],deal:local.deal,plays:[...local.plays]}:s):players;
   arenaDraw(r,{...state,players:privatePlayers});
   if(r.client?.connected){
     if(r.props && r.roundNo){
@@ -2232,6 +2314,10 @@ async function arenaSnapshot(r,payload){
       Number.isInteger(s.selected) && s.selected>=-1 && s.selected<s.wheel.items.length &&
       Number.isFinite(s.from) && Number.isFinite(s.elapsed) && [0,3650].includes(s.duration) &&
       (!s.duration || s.selected>=0)) || !state.crowd.every(n=>typeof n==='string'))return;
+  if(r.props && ['before','after'].includes(state.phase)){
+    if(!state.cue || !state.players.some(s=>!s.waiting && s.number===state.cue.number) ||
+       !Number.isInteger(state.cue.step) || state.cue.step<0 || state.cue.step>=maxHandLimit)return;
+  }
   r.last=performance.now();
   const mine=state.players.find(s=>s.key===r.key);
   if(r.props && r.playing && state.roundNo && mine && !mine.waiting){
@@ -2339,7 +2425,7 @@ function roundHint(state,me,host){
   switch(state.phase){
     case 'deal':return '正在发放本轮手牌…';
     case 'play':return me.ended?'已结束用牌，等待其他玩家。':'用牌后点「结束」，也可直接结束。用满 '+roundUse(state.deck)+' 张自动结束。';
-    case 'before':return '正在按出牌顺序调整各自的转盘。';
+    case 'before':return '按座位顺序揭晓道具，全部结算后开始转动。';
     case 'spin':return me.selected<0?'轮到你了，点击「开始转动」。':'等待所有转盘停下后统一结算。';
     case 'after':return '全员已转完，正在结算免罚效果。';
     case 'result':return host?'本轮已结束，确认结果后可以开启下一轮。':'本轮已结束，等待房主开启下一轮。';
@@ -2349,7 +2435,7 @@ function propControls(r,me,active){
   const {roundNo,players,phase,deck}=r.state;
   const lobby=roundNo===0;
   $('propLobby').hidden=!lobby;
-  $('arenaGrid').hidden=lobby;
+  $('arenaGrid').hidden=lobby || !!r.state.cue;
   $('roundBar').hidden=lobby;
   if(lobby){lobbyControls(r,me,active);return}
   const {finished,total}=roundProgress(players);
@@ -2404,6 +2490,7 @@ function arenaControls(r){
   const note=r.closed?r.reason:!active?(performance.now()-r.last>13000?'暂时连不上房间，请确认房主在线、链接有效，或换个网络重试。':'正在连接房间…'):
     r.props && r.state && !r.state.roundNo?(r.host?'请保持此页打开。通过「邀请玩家」或「观众界面」分享对应链接。':
       r.playing && !me?'正在等待空位…':''):
+    r.state?.cue?'正在依次结算每位玩家的转盘。':
     !r.playing?'观众席 · 可同时观看所有玩家的转盘和结果。':
     !me?(r.state.players.length>=12?'玩家已满，正在观战。有空位时将自动加入。':'正在加入房间…'):
     r.props?(me.waiting?'本轮已经开始，你将在下一轮加入。':
@@ -2427,7 +2514,7 @@ function arenaCard(r,s){
   el.innerHTML='<div class="laneTop"><span>'+(s.number===1?'房主':s.number+' 号')+'</span><strong><bdi>'+
     escapeText(s.name)+'</bdi></strong>'+(mine?'<b>我的转盘</b>':'')+'</div><h3></h3>'+
     '<div class="spinner"></div><p aria-live="polite" class="outcome"></p>'+
-    (r.props?'<p class="propTag"></p>':'')+
+    (r.props && mine?'<p class="propTag" hidden></p>':'')+
     (mine?'<div class="arenaBtns">'+(r.props?'<div class="handBox" id="myHand"><div class="handHead"><strong id="handCount"></strong><span id="drawInfo" role="status"></span></div>'+
       '<div class="handCards" id="handCards"></div><div class="playActions"><button class="pill" id="useProp" aria-haspopup="dialog">使用道具卡</button><button class="primary" id="finishCards">结束</button></div></div>':'')+
       '<button class="primary" id="arenaSpin">开始转动</button>'+
@@ -2473,54 +2560,84 @@ function paintWheel(card,s,w,rotation=0){
   disc.style.transform='rotate('+rotation+'deg)';
   return disc;
 }
-function showEffects(card,s,state,result){
-  const post=state.phase==='after';
-  const w=roundWheel(s);
-  const effects=post?(hasShield(s)?[{type:'shield',index:s.selected,w,next:w}]:[]):preEffects(s);
-  if(!effects.length){
-    result.textContent=post?'无需转后结算':'转盘保持不变';
-    return;
+function showSpotlight(r,state){
+  const stage=$('spotlight'),{cue,phase}=state;
+  const id=cue?[state.roundNo,phase,cue.number,cue.step].join('-'):'';
+  if(r.cueId===id)return; // Presence updates must not restart an animation.
+  const first=!r.cueId;
+  r.cueId=id;
+  clearTimeout(r.impactTimer);
+  stage.hidden=!cue;
+  const spinner=$('spotWheel');
+  spinner.replaceChildren();
+  if(!cue)return;
+  const s=state.players.find(s=>s.number===cue.number);
+  const post=phase==='after',base=post?roundWheel(s):s.wheel;
+  const card=post?(hasShield(s)?{type:'shield',index:s.selected,w:base,next:base,count:1}:null):preEffects(s)[cue.step];
+  const {type,index,w=base,next=base,count}=card||{};
+  const spec=propTypes[type],all=type==='equal';
+  stage.style.setProperty('--scene',['#ffdfd3','#dcceff','#bfead8','#ffe0f1'][(s.number-1)%4]);
+  stage.style.setProperty('--mark',({double:'#ffda73',skip:'#ffb59d',equal:'#a2e8c3',shield:'#b1deff'})[type] || '#fff');
+  $('spotSeat').textContent=s.number+' 号';
+  $('spotName').textContent=s.name+'的转盘';
+  $('spotPosition').textContent=roundPhases[phase]+' · '+cue.position+' / '+cue.total;
+  $('spotActor').textContent=card?s.name+' 对自己使用了':s.name+' · '+s.wheel.name;
+  $('spotMark').hidden=!card;
+  $('spotMark').textContent=spec?.mark||'';
+  $('spotCard').textContent=card?spec.title+(count>1?' ×'+count:''):(post?'无转后道具':'无转前道具');
+  const target=$('spotTarget'),out=$('spotEffect');
+  target.hidden=!card;
+  target.textContent=card?(all?'全部有效选项':(post?'抽中':'目标')+'「'+w.items[index]+'」'):'';
+  if(card && !all)target.insertAdjacentHTML('beforeend',attrBadge(w.attributes?.[index]));
+  const story=stage.querySelector('.spotStory');
+  story.classList.remove('arriving');
+  void story.offsetWidth;
+  story.classList.add('arriving');
+  function render(wheel){
+    const html=wheelMarkup(wheel.items,wheel.weights).replace('id="disc"','class="arenaDisc"');
+    spinner.querySelector('svg')?.remove();
+    spinner.insertAdjacentHTML('afterbegin',html);
+    spinner.querySelector('.arenaDisc').style.transform='rotate('+s.from+'deg)';
   }
-  const ms=state.phaseMs/effects.length,started=performance.now()-state.phaseElapsed;
-  function step(){
-    const elapsed=Math.max(0,performance.now()-started);
-    const i=Math.min(effects.length-1,Math.floor(elapsed/ms));
-    const {type,index,w,next,count}=effects[i],spec=propTypes[type];
-    const offset=elapsed-i*ms,all=type==='equal';
-    const angle=post || all?0:wheelSlices(w.weights)[index].mid*Math.PI/180;
-    const chance=wheel=>probability(wheel.weights[index],totalWeight(wheel.weights));
-    const title=spec.title+(count>1?' ×'+count:'');
-    const target=all?'全部有效选项':'「'+w.items[index]+'」';
-    const effect=post?(s.waived?'已免罚':'未触发'):all?'恢复等权':chance(w)+' → '+chance(next);
-    result.textContent=title+' → '+target+' · '+effect;
-    const impact=ms*.58;
-    const hit=offset>=impact;
-    paintWheel(card,s,hit?next:w,s.from);
-    const spinner=card.el.querySelector('.spinner');
-    spinner.querySelector('.cardFlight')?.remove();
-    const fx=document.createElement('span');
-    fx.className='cardFlight';
-    fx.dataset.type=type;
-    fx.setAttribute('aria-hidden','true');
-    fx.textContent=spec.mark;
-    fx.style.left=(50+(all?0:29*Math.sin(angle)))+'%';
-    fx.style.top=(51.5-(all?0:28*Math.cos(angle)))+'%';
-    fx.style.setProperty('--beat',ms+'ms');
-    fx.style.setProperty('--offset',-offset+'ms');
-    spinner.append(fx);
-    if(!hit)card.fxTimer=setTimeout(step,Math.ceil(impact-offset)+1);
-    else if(i+1<effects.length)card.fxTimer=setTimeout(step,Math.ceil(ms-offset)+1);
+  render(w);
+  out.classList.toggle('pending',!!card);
+  out.textContent=card?'结算中…':post?'抽选结果不变':'转盘保持不变';
+  if((first || stage.getBoundingClientRect().top>0) && (stage.getBoundingClientRect().bottom>innerHeight || stage.getBoundingClientRect().top<0))
+    stage.scrollIntoView({block:'center'});
+  if(!card)return;
+  const angle=post || all?0:wheelSlices(w.weights)[index].mid*Math.PI/180;
+  const ms=state.phaseMs,offset=state.phaseElapsed;
+  const fx=document.createElement('span');
+  fx.className='cardFlight';
+  fx.dataset.type=type;
+  fx.setAttribute('aria-hidden','true');
+  fx.textContent=spec.mark;
+  fx.style.setProperty('--target-x',(50+(all?0:29*Math.sin(angle)))+'%');
+  fx.style.setProperty('--target-y',(51.5-(all?0:28*Math.cos(angle)))+'%');
+  fx.style.setProperty('--beat',ms+'ms');
+  fx.style.setProperty('--offset',-offset+'ms');
+  spinner.append(fx);
+  function impact(){
+    if(r.closed || r.cueId!==id)return;
+    if(!post)render(next);
+    const chance=(wheel,i)=>probability(wheel.weights[i],totalWeight(wheel.weights));
+    out.classList.remove('pending');
+    out.textContent=post?(s.waived?'已免罚 · 本次惩罚免除':'未触发 · 结果不变'):
+      all?'恢复等权 · 每项 '+chance(next,next.weights.findIndex(n=>n>0)):
+      (type==='skip'?'已排除':'权重加倍')+' · '+chance(w,index)+' → '+chance(next,index);
   }
-  step();
+  const delay=ms*.53-offset;
+  if(delay>0)r.impactTimer=setTimeout(impact,delay);
+  else impact();
 }
 function arenaDraw(r,state){
   const reveal=state.phase==='result' && r.state?.phase!=='result';
   if(r.props && state.roundNo && r.state?.roundNo===0 && modal.open)modal.close();
   r.state=state;
+  if(r.props)showSpotlight(r,state);
   for(const [key,card] of r.cards){
     if(!state.players.some(s=>s.key===key && String(s.number)===card.el.dataset.seat)){
       cancelAnimationFrame(card.frame);
-      clearTimeout(card.fxTimer);
       card.el.remove();
       r.cards.delete(key);
     }
@@ -2537,23 +2654,24 @@ function arenaDraw(r,state){
     const el=card.el,result=el.querySelector('.outcome');
     const w=['deal','play','before'].includes(phase)?s.wheel:roundWheel(s);
     cancelAnimationFrame(card.frame);
-    clearTimeout(card.fxTimer);
-    el.querySelector('.cardFlight')?.remove();
-    if(r.props){
+    if(state.cue){
+      card.phase=phase;
+      continue;
+    }
+    if(r.props && card.mine){
       const tag=el.querySelector('.propTag');
       tag.hidden=!s.plays.length;
-      tag.textContent=(phase==='play'?'已出牌 · ':'')+propLabel(s);
+      tag.textContent=s.plays.length?'已出牌 · '+propLabel(s)+'（仅自己可见）':'';
       tag.scrollTop=tag.scrollHeight;
     }
     const disc=paintWheel(card,s,w,s.from);
-    if(r.props)$('laneOdds'+s.number).hidden=!s.plays.length && hideOdds(w);
+    if(r.props)$('laneOdds'+s.number).hidden=hideOdds(w) && (phase==='play' || !s.plays.length);
     const showResult=s.selected>=0 && (!r.props || phase==='result');
     const done=()=>{
       result.classList.toggle('done',showResult);
       if(s.waiting)result.textContent='下轮加入';
       else if(phase==='deal')result.textContent='发牌中…';
       else if(phase==='play')result.textContent=s.ended?'已结束用牌':'选择道具中…';
-      else if(phase==='before' || phase==='after')showEffects(card,s,state,result);
       else if(showResult){
         result.textContent='抽中「'+w.items[s.selected]+'」';
         result.insertAdjacentHTML('beforeend',resultBadge(w.attributes?.[s.selected],s.waived));
@@ -2610,10 +2728,8 @@ function arenaStop(r,reason){
   clearInterval(r.timer);
   r.client?.end(r.host?r.topic:r.topic+'/input',r.bye);
   clearTimeout(r.phaseTimer);
-  for(const card of r.cards.values()){
-    clearTimeout(card.fxTimer);
-    cancelAnimationFrame(card.frame);
-  }
+  clearTimeout(r.impactTimer);
+  for(const card of r.cards.values())cancelAnimationFrame(card.frame);
   modal.close();
   if(reason){
     $('arenaExit').querySelector('span').textContent='首页';
