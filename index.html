@@ -72,6 +72,23 @@ button:enabled:active{transform:translateY(2px);box-shadow:none}
 .toolbar{margin:3px 0 22px}
 .toolbar h2{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:center;min-width:0}
 .toolbar button{flex:none;min-width:115px}
+.wheelTitle{display:flex;align-items:center;justify-content:center;gap:12px;min-width:0}
+#wheelIntro{min-width:0;width:auto;font-size:15px;height:36px;padding:0 13px;gap:5px;background:#bcebd6}
+#wheelIntro:disabled{opacity:.55}
+#description{height:94px;min-height:78px;line-height:1.55}
+#descriptionForm #description{height:min(220px,34dvh)}
+#introCount{float:right;font-variant-numeric:tabular-nums}
+.introText,.wheelInfo p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;text-align:left}
+.introText{padding:14px;border:2px solid;border-radius:14px;background:white}
+.wheelInfo{width:min(100%,390px);margin:10px auto;font-size:14px}
+.wheelInfo summary{cursor:pointer;font-weight:bold;text-align:center;padding:5px}
+.wheelInfo p{padding:10px 14px;background:var(--paper);border:2px solid;border-radius:14px;margin-top:4px}
+#publicBody .wheelInfo{margin:0}
+@media(max-width:520px){
+  .wheelTitle{gap:7px}
+  #wheelIntro{padding:0 9px;font-size:14px}
+  #wheelIntro .ico{display:none}
+}
 .stage{display:flex;flex-direction:column;align-items:center;gap:20px;padding:18px 10px 32px;background-color:#ffea98;background-image:radial-gradient(#edc568 1px,transparent 1.4px);background-size:14px 14px;border:var(--line);border-radius:32px;box-shadow:var(--lift);margin-bottom:48px}
 .spinner{width:min(100%,56vh,520px);position:relative;isolation:isolate}
 .spinner svg{width:100%;overflow:visible}
@@ -670,7 +687,10 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
 <section id="play" hidden>
 <div class="toolbar">
 <button class="pill" data-action="home" aria-label="返回首页"><i data-icon="back"></i><span>首页</span></button>
-<h2 id="wheelName"></h2>
+<div class="wheelTitle">
+  <h2 id="wheelName"></h2>
+  <button class="pill" id="wheelIntro" data-action="intro" aria-haspopup="dialog"><i data-icon="info"></i>简介</button>
+</div>
 <button class="pill" data-action="edit" aria-label="编辑转盘"><i data-icon="edit"></i><span>编辑</span></button>
 </div>
 <div class="stage">
@@ -689,6 +709,7 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
 <div id="bigWheel" class="spinner" aria-hidden="true"></div>
 <div class="board">
 <h2 id="showName">观众界面</h2>
+<details class="wheelInfo" id="watchInfo" hidden><summary>简介</summary><p></p></details>
 <div class="ticket" id="ticket" role="status">
 <p><span id="badgeIcon"></span><span id="phase">观众席</span></p>
 <strong id="answer">正在连接…</strong>
@@ -726,6 +747,7 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
         <button class="pill" id="publicEdit" aria-haspopup="dialog"><i data-icon="edit"></i>编辑</button>
       </div>
       <p>房主操作 · 不受道具影响，不计分</p>
+      <details class="wheelInfo" id="publicInfo" hidden><summary>简介</summary><p></p></details>
       <details class="odds" id="publicOdds"><summary>查看抽中概率</summary><div class="oddsList"></div></details>
     </div>
   </section>
@@ -746,6 +768,7 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
         </div>
       </div>
       <details id="lobbyDetails"><summary>查看转盘和发牌规则</summary>
+        <p id="roomIntro" style="white-space:pre-wrap" hidden></p>
         <p id="roomWheelInfo"></p><p id="roomDeckInfo"></p><p id="roomDrawInfo"></p>
       </details>
       <div class="lobbySummary"><strong>玩家名单</strong><span id="readyCount" role="status"></span></div>
@@ -786,6 +809,7 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
 const $ = id => document.getElementById(id);
 const ink = '#24221f', white = '#fffdf5';
 const paths = {
+  info:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 7v.1M10.5 11H12v6m-1.5 0h3',
   duplicate:'M9 9h12v12H9zM5 15H3V3h12v2',
   cards:'M7 5h12a2 2 0 0 1 2 2v13H7ZM4 17 2 4l13-2m-1 6 1.2 3.1L18 12l-2.8 1L14 16l-1.2-3L10 12l2.8-.9Z',
   swap:'M3 7h17l-4-4m4 4-4 4M21 17H4l4 4m-4-4 4-4',
@@ -908,6 +932,7 @@ $('logo').innerHTML=svg(flower());
 $('heroArt').innerHTML=banner();
 document.querySelectorAll('[data-icon]').forEach(node=>node.outerHTML=icon(node.dataset.icon));
 const maxOptions=24;
+const maxIntro=300;
 const defaults = [
   {id:'lucky', name:'幸运转盘', items:['一等奖','再来一次','二等奖','幸运奖','三等奖','小惊喜']},
   {id:'meal', name:'今天吃什么', items:['火锅','烤肉','拉面','汉堡','饺子','麻辣烫','寿司','家常菜']},
@@ -1071,6 +1096,7 @@ function busy(value) {
   if($('memberList'))modal.querySelector('[data-action="invite"]').disabled=value;
   $('invite').disabled=value;
   document.querySelector('[data-action="edit"]').disabled=value;
+  $('wheelIntro').disabled=value;
   document.querySelector('[data-action="history"]').disabled=value;
   $('spin').innerHTML=value?'转动中…':icon('spin')+'开始转动';
 }
@@ -1191,12 +1217,59 @@ function show(html){
   modal.scrollTop=0;
   if(sharing?.grants.size)publish();
 }
+function validIntro(value){
+  return value===undefined || (typeof value==='string' && value.length<=maxIntro && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value));
+}
+function showWheelInfo(el,w){
+  const text=w.description||'';
+  el.hidden=!text;
+  if(el.querySelector('p').textContent!==text){
+    el.open=false;
+    el.querySelector('p').textContent=text;
+  }
+}
+function introField(){
+  return '<label for="description">简介<span id="introCount"></span></label>'+
+    '<textarea id="description" maxlength="'+maxIntro+'" placeholder="选填，例如玩法、奖惩规则或注意事项"></textarea>';
+}
+function fillIntro(w){
+  const field=$('description');
+  field.value=w?.description||'';
+  field.oninput=()=>$('introCount').textContent=field.value.length+' / '+maxIntro;
+  field.oninput();
+}
+function wheelIntro(){
+  if(!current || watching || $('wheelIntro').disabled)return;
+  const edit=()=>{
+    show(heading('转盘简介')+'<form id="descriptionForm">'+introField()+
+      '<p class="editNote">简介会随转盘码分享，房间内的玩家和观众也能查看。清空后保存可移除简介。</p>'+
+      '<p class="error" id="error" role="alert"></p><div class="actions"><button type="submit" class="primary">保存简介</button></div></form>');
+    fillIntro(current);
+    $('description').focus();
+    $('descriptionForm').onsubmit=event=>{
+      event.preventDefault();
+      const text=$('description').value.trim();
+      if(!validIntro(text))return $('error').textContent='请检查简介长度或移除特殊控制字符';
+      current.description=text;
+      modal.close();
+      if(save())notifyUser(text?'简介已保存':'简介已清空');
+      publish();
+    };
+  };
+  if(!current.description)return edit();
+  show(heading('转盘简介')+'<p class="introText" id="introText"></p>'+
+    '<div class="actions"><button class="pill" id="editIntro">'+icon('edit')+'修改简介</button><button class="primary" data-action="close">完成</button></div>');
+  $('introText').textContent=current.description;
+  $('editIntro').onclick=edit;
+}
 function editor(w,switchAfterCreate=false,onSave=null,roomOnly=false){
   show(heading(roomOnly?'编辑公共转盘':w?'编辑转盘':'新建转盘')+`
     <form id="editor">
       ${roomOnly?'<p class="guide">修改仅在本房间生效，不会更改「我的转盘」或比赛用盘。</p>':''}
       <label for="name">转盘名称</label>
       <input id="name" maxlength="16" autocomplete="off" placeholder="例如，今晚看什么" required>
+      ${introField()}
+      <p class="editNote">${roomOnly?'房间内的玩家和观众可查看。':'简介会随转盘码分享，玩家和观众可查看。'}</p>
       <div class="editTools"><strong>转盘选项<span id="optionCount" role="status"></span></strong><button type="button" id="bulk">批量编辑</button>
       <button type="button" id="resetWeights">恢复等权</button></div>
       <div id="weightEditor">
@@ -1216,6 +1289,7 @@ function editor(w,switchAfterCreate=false,onSave=null,roomOnly=false){
       <button class="primary" type="submit">${w?'保存修改':switchAfterCreate?'创建并切换':'创建并进入'}</button></div>
     </form>`);
   $('name').value=w?.name||'';
+  fillIntro(w);
   const rows=$('optionRows');
   const fields=()=>Array.from(rows.children);
   const readRows=()=>fields().map(row=>({
@@ -1304,14 +1378,17 @@ function editor(w,switchAfterCreate=false,onSave=null,roomOnly=false){
     const list=$('bulkEditor').hidden?readRows():readBulk();
     const name=$('name').value.trim(),items=list.map(x=>x.item),attributes=list.map(x=>x.attribute),weights=list.map(x=>x.weight);
     if(!name)return $('error').textContent='请输入转盘名称';
+    const description=$('description').value.trim();
+    if(!validIntro(description))return $('error').textContent='请检查简介长度或移除特殊控制字符';
     if(items.length<2 || items.length>maxOptions || items.some(s=>!s))return $('error').textContent='请填写 2 到 '+maxOptions+' 个非空选项';
     if(items.some(s=>Array.from(s).length>8))return $('error').textContent='每个选项最多 8 个字';
     if(new Set(items).size!==items.length)return $('error').textContent='选项有重复，请修改后再保存';
     if(!validWeights(weights,items.length))return $('error').textContent='权重需为 0–999 的整数，至少一项大于 0';
-    if(roomOnly)return onSave({name,items,attributes,weights});
+    const fields={name,description,items,attributes,weights};
+    if(roomOnly)return onSave(fields);
     const id=w?.id || 'custom'+Date.now();
-    if(w)Object.assign(w,{name,items,attributes,weights});
-    else data.wheels.splice(1,0,{id,name,items,attributes,weights});
+    if(w)Object.assign(w,fields);
+    else data.wheels.splice(1,0,{id,...fields});
     save();
     if(onSave)onSave(data.wheels.find(item=>item.id===id));
     else if(switchAfterCreate)switchWheel(id);
@@ -1584,7 +1661,7 @@ async function publish(){
   const room=sharing;
   if(!room?.client.connected)return;
   const {from,selected,duration,start}=round;
-  const text=await packet(room,{seq:++revision,name:current.name,items:current.items,attributes:current.attributes,weights:current.weights,from,selected,duration,
+  const text=await packet(room,{seq:++revision,...arenaWheel(current),from,selected,duration,
     grants:[...room.grants],ready:guestReady(),
     elapsed:duration ? Math.max(0,performance.now()-start) : 0});
   if(room===sharing && room.client.connected)room.client.publish(room.topic,text);
@@ -1716,7 +1793,7 @@ function updateCountdown(){
 }
 function schedule(){
   stopSharing();
-  const plan={name:current.name,items:current.items,attributes:current.attributes,weights:current.weights,selected:pickIndex(current.weights),
+  const plan={...arenaWheel(current),selected:pickIndex(current.weights),
     from:angle,at:Date.now()+30000};
   const url=location.href.split('#')[0]+'#round-'+encode(new TextEncoder().encode(JSON.stringify(plan)));
   scheduled={...plan,url};
@@ -1729,12 +1806,12 @@ function schedule(){
 }
 function readRound(hash){
     if(hash.length>4096 || !/^#round-[\w-]+$/.test(hash))throw Error();
-    const {name,items,attributes,weights,selected,from,at}=JSON.parse(new TextDecoder().decode(decode(hash.slice(7))));
-    if(typeof name!=='string'||name.length>32||!Array.isArray(items)||items.length<2||items.length>maxOptions||
+    const {name,description,items,attributes,weights,selected,from,at}=JSON.parse(new TextDecoder().decode(decode(hash.slice(7))));
+    if(typeof name!=='string'||name.length>32||!validIntro(description)||!Array.isArray(items)||items.length<2||items.length>maxOptions||
        !items.every(x=>typeof x==='string'&&x.length<=32)||!Number.isInteger(selected)||selected<0||selected>=items.length||
        !Number.isFinite(from)||from<0||from>=360||!Number.isSafeInteger(at)||at>Date.now()+300000)throw Error();
     if(weights!==undefined && (!validWeights(weights,items.length) || !weights[selected]))throw Error();
-    return {name,items,attributes:attributesFor({items,attributes}),weights:weightsFor({items,weights}),selected,from,at};
+    return {name,description,items,attributes:attributesFor({items,attributes}),weights:weightsFor({items,weights}),selected,from,at};
 }
 function viewTimed(){
   try{
@@ -1743,6 +1820,7 @@ function viewTimed(){
     $('showName').textContent=name;
     $('bigWheel').innerHTML=wheelMarkup(items,weights);
     showOdds('watchOdds',plan);
+    showWheelInfo($('watchInfo'),plan);
     $('disc').style.transform='rotate('+from+'deg)';
     const draw=()=>{
       const elapsed=Date.now()-at;
@@ -1793,6 +1871,7 @@ function paintView(state){
   $('showName').textContent=name;
   $('bigWheel').innerHTML=wheelMarkup(items,weights);
   showOdds('watchOdds',state);
+  showWheelInfo($('watchInfo'),state);
   $('disc').style.transform='rotate('+from+'deg)';
   watchStatus('观看中',true);
   if(selected===-1){ticket('观众席','等待开始');return}
@@ -1840,10 +1919,10 @@ function enterArena(invite){
   else startArena(invite,null);
 }
 function arenaWheel(w){
-  return {name:w.name,items:[...w.items],attributes:attributesFor(w),weights:[...weightsFor(w)]};
+  return {name:w.name,...(w.description?{description:w.description}:{}),items:[...w.items],attributes:attributesFor(w),weights:[...weightsFor(w)]};
 }
 function cleanArenaWheel(w){
-  if(!w || typeof w.name!=='string' || !w.name.trim() || w.name.length>16 ||
+  if(!w || typeof w.name!=='string' || !w.name.trim() || w.name.length>16 || !validIntro(w.description) ||
     !Array.isArray(w.items) || w.items.length<2 || w.items.length>maxOptions ||
     !w.items.every(s=>typeof s==='string' && s.trim() && Array.from(s).length<=8) ||
     new Set(w.items).size!==w.items.length || !validWeights(w.weights,w.items.length) ||
@@ -1980,16 +2059,17 @@ function codeCheck(bytes){
   return (b*65536+a).toString(16).padStart(8,'0');
 }
 function makeCollectionCode(kind,item){
-  let fields;
+  let fields,version=1;
   if(kind==='W'){
     const w=arenaWheel(item);
     fields=[w.name,w.items,w.weights,w.attributes];
+    if(w.description){version=2;fields.push(w.description)}
   }else{
     const ordered=values=>codeCardsV1.map(type=>values[deckTypes.indexOf(type)]);
     fields=[item.name,handLimit(item),roundDraw(item),roundUse(item),ordered(item.start),ordered(item.weights)];
   }
   const bytes=new TextEncoder().encode(JSON.stringify(fields));
-  return 'ZZL-'+kind+'1-'+encode(bytes)+'.'+codeCheck(bytes);
+  return 'ZZL-'+kind+version+'-'+encode(bytes)+'.'+codeCheck(bytes);
 }
 function parseCollectionCode(kind,raw){
   const invalid='分享码不完整或内容有误，请重新复制整段码。';
@@ -1997,7 +2077,8 @@ function parseCollectionCode(kind,raw){
   if(!match)throw Error(invalid);
   const [,type,version,body,check]=match;
   if(type!==kind)throw Error('这是'+codeLabels[type]+'，请到「'+(type==='W'?'我的转盘':'我的道具')+'」导入。');
-  if(version!=='1')throw Error('暂不支持这个版本的分享码，请更新转转乐后再试。');
+  const withIntro=type==='W' && version==='2';
+  if(version!=='1' && !withIntro)throw Error('暂不支持这个版本的分享码，请更新转转乐后再试。');
   try{
     const bytes=decode(body);
     if(codeCheck(bytes)!==check || encode(bytes)!==body)throw Error();
@@ -2005,9 +2086,9 @@ function parseCollectionCode(kind,raw){
     if(!Array.isArray(fields))throw Error();
     const cleanName=s=>typeof s==='string' && s.trim()===s && !/[\x00-\x1f\x7f]/.test(s);
     if(!cleanName(fields[0]))throw Error();
-    if(kind==='W' && fields.length===4){
-      const [name,items,weights,attributes]=fields;
-      const wheel=cleanArenaWheel({name,items,weights,attributes});
+    if(kind==='W' && fields.length===(withIntro?5:4)){
+      const [name,items,weights,attributes,description]=fields;
+      const wheel=cleanArenaWheel({name,items,weights,attributes,description});
       if(wheel && items.every(cleanName))return wheel;
     }else if(kind==='D' && fields.length===6 && fields.slice(1,4).every(Number.isInteger)){
       const [name,handLimit,roundDraw,roundUse,start,weights]=fields;
@@ -2038,7 +2119,9 @@ function codePreview(kind,item){
     const info=wheel?probability(item.weights[i],total):'起手 '+item.start[i]+' 张';
     return '<div><span>'+label+'</span><small>权重 '+item.weights[i]+' · '+escapeText(info)+'</small></div>';
   });
-  return '<strong>'+escapeText(item.name)+'</strong><p>'+(wheel?item.items.length+' 个选项':deckLabel(item))+
+  return '<strong>'+escapeText(item.name)+'</strong>'+
+    (wheel && item.description?'<p class="introText">简介\n'+escapeText(item.description)+'</p>':'')+
+    '<p>'+(wheel?item.items.length+' 个选项':deckLabel(item))+
     '</p><details><summary>查看'+(wheel?'转盘选项':'道具配置')+'</summary><div class="codeList">'+rows.join('')+'</div></details>';
 }
 function collectionCode(kind){
@@ -2058,8 +2141,9 @@ function collectionCode(kind){
     submit.disabled=importing;
     submit.textContent=importing?'导入到'+section:'复制'+title;
     if(!importing){
-      field.value=makeCollectionCode(kind,items[choice.selectedIndex]);
-      help.textContent='把整段码发给好友。好友可在「'+section+'」点「'+title+'」，再选「导入'+title+'」。';
+      const selected=items[choice.selectedIndex];
+      field.value=makeCollectionCode(kind,selected);
+      help.textContent=(wheel && selected.description?'已包含转盘简介。':'')+'把整段码发给好友。好友可在「'+section+'」点「'+title+'」，再选「导入'+title+'」。';
       return;
     }
     pasted=field.value;
@@ -2266,6 +2350,8 @@ function selectDeck(r){
 function lobbySelection(r){
   const {deck,players}=r.state,wheel=players[0].wheel;
   $('lobbyWheelName').textContent=wheel.name;
+  $('roomIntro').hidden=!wheel.description;
+  $('roomIntro').textContent=wheel.description?'简介 · '+wheel.description:'';
   $('lobbyDeckName').textContent=deck.name;
   const draw=roundDraw(deck);
   const missing=[];
@@ -2926,6 +3012,7 @@ function drawPublic(r,s){
   if(card.stamp!==stamp){
     card.stamp=stamp;
     $('publicName').textContent=w.name;
+    showWheelInfo($('publicInfo'),w);
     $('publicWheel').innerHTML=wheelMarkup(w.items,w.weights).replace('id="disc"','class="arenaDisc"');
     showOdds('publicOdds',w);
     $('publicOdds').hidden=false;
@@ -2981,6 +3068,7 @@ function arenaCard(r,s){
   el.dataset.seat=s.number;
   el.innerHTML='<div class="laneTop"><span>'+(s.number===1?'房主':s.number+' 号')+'</span><strong><bdi>'+
     escapeText(s.name)+'</bdi></strong>'+(mine?'<b>我的转盘</b>':'')+'</div><h3></h3>'+
+    '<details class="wheelInfo" hidden><summary>简介</summary><p></p></details>'+
     '<div class="spinner"></div><p aria-live="polite" class="outcome"></p>'+
     (r.props && mine?'<p class="propTag" hidden></p>':'')+
     (mine?'<div class="arenaBtns">'+(r.props?'<div class="handBox" id="myHand"><div class="handHead"><strong id="handCount"></strong><span id="drawInfo" role="status"></span></div>'+
@@ -3005,6 +3093,7 @@ function paintWheel(card,s,w,rotation=0){
   const el=card.el,stamp=JSON.stringify(w);
   if(card.stamp!==stamp){
     el.querySelector('h3').textContent=w.name;
+    showWheelInfo(el.querySelector('.wheelInfo'),w);
     el.querySelector('.spinner').innerHTML=wheelMarkup(w.items,w.weights).replace('id="disc"','class="arenaDisc"');
     showOdds('laneOdds'+s.number,w);
     card.stamp=stamp;
@@ -3467,7 +3556,7 @@ function watch(){
         if(!Number.isSafeInteger(state.seq) || state.seq<=latest)return;
         if(!Array.isArray(state.items) || state.items.length<2 || state.items.length>maxOptions ||
           !state.items.every(item=>typeof item==='string' && item.length<=32) ||
-          typeof state.name!=='string' || state.name.length>32 ||
+          typeof state.name!=='string' || state.name.length>32 || !validIntro(state.description) ||
           !Number.isInteger(state.selected) || state.selected < -1 || state.selected>=state.items.length ||
           !Number.isFinite(state.from) || !Number.isFinite(state.elapsed) || ![0,200,3650].includes(state.duration))return;
         if(state.weights!==undefined && (!validWeights(state.weights,state.items.length) ||
@@ -3482,7 +3571,7 @@ function watch(){
         ready=state.ready===true && !state.duration;
         if(pending!==permit || !ready){pending='';clearTimeout(retryTimer)}
         updateControl();
-        const key=JSON.stringify([state.name,state.items,state.attributes,state.weights,state.from,state.selected,state.duration]);
+        const key=JSON.stringify([state.name,state.description,state.items,state.attributes,state.weights,state.from,state.selected,state.duration]);
         if(key!==roundKey){roundKey=key;paintView(state)}
       }catch{}
     });
@@ -3522,6 +3611,7 @@ const actions={
   home:()=>go(),
   new:()=>editor(),
   edit:()=>editor(current),
+  intro:wheelIntro,
   close:()=>modal.close(),
   history:records,
   sound:()=>{data.sound=!data.sound;save();soundButton();tick(720)},
