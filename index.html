@@ -169,7 +169,7 @@ header{height:88px}.hero{height:302px}.intro{margin-left:5.7%}.intro p{margin:18
 .enter{height:48px;font-size:17px;padding:0 29px;gap:18px}
 .homeActions{justify-content:center;gap:10px}
 .homeActions .enter:not(:only-child),#joinRoom{height:48px;font-size:clamp(14px,4vw,17px);padding:0 clamp(9px,3vw,18px);gap:6px}
-.collection{margin:32px 0 36px}.grid{grid-template-columns:1fr;margin-top:18px;gap:16px}
+.collection{margin:32px 0 36px}.grid{grid-template-columns:minmax(0,1fr);margin-top:18px;gap:16px}
 h2,.toolbar h2{font-size:21px;gap:5px}.bolt{width:25px;height:29px}
 .card{min-height:100px;padding:11px 20px;border-radius:19px;gap:18px;box-shadow:2px 3px var(--ink)}
 .card .jump{display:grid;width:32px;height:32px}.card strong{font-size:18px}.card small{margin-top:4px}.card .drawing{width:74px}
@@ -560,6 +560,33 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
   #deckForm input::-webkit-inner-spin-button{appearance:none}
   .deckCard .deckArt{width:70px;transform:scale(.85)}
 }
+.collectionTools{display:flex;gap:12px;white-space:nowrap}
+.collectionTools .codeBtn{background:#bcebd6}
+.codeModes{display:flex;border:2px solid;border-radius:24px;background:white;padding:3px}
+.codeModes button{flex:1;height:38px;font-size:15px;border-radius:22px}
+.codeModes [aria-pressed=true]{background:var(--lilac)}
+#codeChoice{width:100%;background:white;border:2px solid;border-radius:12px;padding:10px;font:inherit;color:inherit}
+#codeText{font:16px/1.45 monospace;height:114px;word-break:break-all;resize:vertical}
+#codeHelp{margin:12px 0;font-size:14px;line-height:1.6;color:#62584d;overflow-wrap:anywhere}
+#codeHelp.invalid{color:#a33122}
+#codePreview{border:2px solid;border-radius:14px;margin:14px 0;padding:12px 14px;background:#fffefa;font-size:14px;overflow-wrap:anywhere}
+#codePreview strong{font-size:17px}
+#codePreview p{white-space:pre-line;margin:5px 0;line-height:1.6}
+#codePreview summary{cursor:pointer;font-weight:700;color:#563c99}
+.codeList{overflow:auto;max-height:24dvh}
+.codeList div{display:flex;align-items:center;gap:6px;border-top:1px dashed #c4bdb2;padding:7px 0}
+.codeList small{margin-left:auto;white-space:nowrap;font-size:13px}
+#codeSubmit{width:100%;padding:0 10px;font-size:17px;height:48px}
+#codeSubmit:disabled{opacity:.45}
+@media(max-width:440px){
+  .sectionTitle,.collectionTools{gap:7px}
+  .collectionTools .pill{padding:0 10px}
+  .collectionTools .ico{display:none}
+}
+@media(max-width:340px){
+  .collectionTools .pill{padding:0 7px}
+  .sectionTitle h2{letter-spacing:0}
+}
 </style>
 </head>
 <body>
@@ -592,14 +619,20 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
 <section class="collection">
 <div class="sectionTitle">
 <h2><svg class="bolt" viewBox="0 0 32 36" aria-hidden="true"><path d="M16 2 3 21h10l-3 13 19-21H18l6-11Z" fill="#ffca41" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/></svg>我的转盘</h2>
+<div class="collectionTools">
+<button class="pill codeBtn" data-action="wheelCode" aria-haspopup="dialog"><i data-icon="duplicate"></i>转盘码</button>
 <button class="pill new" data-action="new"><i data-icon="plus"></i>新建转盘</button>
+</div>
 </div>
 <div class="grid" id="cards"></div>
 </section>
 <section id="decks" class="collection">
 <div class="sectionTitle">
 <h2><i data-icon="cards"></i>我的道具</h2>
+<div class="collectionTools">
+<button class="pill codeBtn" data-action="deckCode" aria-haspopup="dialog"><i data-icon="duplicate"></i>牌组码</button>
 <button class="pill new" id="newDeck" data-action="newDeck" aria-haspopup="dialog"><i data-icon="plus"></i>新建卡组</button>
+</div>
 </div>
 <div class="grid" id="deckCards"></div>
 </section>
@@ -706,6 +739,7 @@ dialog:has(#deckForm){width:min(460px,94%);padding:22px}
 const $ = id => document.getElementById(id);
 const ink = '#24221f', white = '#fffdf5';
 const paths = {
+  duplicate:'M9 9h12v12H9zM5 15H3V3h12v2',
   cards:'M7 5h12a2 2 0 0 1 2 2v13H7ZM4 17 2 4l13-2m-1 6 1.2 3.1L18 12l-2.8 1L14 16l-1.2-3L10 12l2.8-.9Z',
   swap:'M3 7h17l-4-4m4 4-4 4M21 17H4l4 4m-4-4 4-4',
   people:'M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM2 20v-1a7 5 0 0 1 14 0v1M16 4a4 4 0 0 1 0 8m2 3q4 1 4 5',
@@ -842,14 +876,15 @@ try{
   if(saved?.wheels?.[0]?.id==='lucky' && Array.isArray(saved.history)) data=saved;
 }catch{}
 let noticeTimer;
+function notifyUser(message){
+  $('notice').textContent=message;
+  $('notice').hidden=false;
+  clearTimeout(noticeTimer);
+  noticeTimer=setTimeout(()=>$('notice').hidden=true,4000);
+}
 function save(){
-  try{localStorage.setItem(storageKey,JSON.stringify(data))}
-  catch{
-    $('notice').textContent='浏览器存储不可用，本次更改仅在当前页面有效';
-    $('notice').hidden=false;
-    clearTimeout(noticeTimer);
-    noticeTimer=setTimeout(()=>$('notice').hidden=true,4000);
-  }
+  try{localStorage.setItem(storageKey,JSON.stringify(data));return true}
+  catch{notifyUser('浏览器存储不可用，本次更改仅在当前页面有效');return false}
 }
 function escapeText(s){
   return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -1676,19 +1711,21 @@ function viewTimed(){
     draw();
   }catch{watchStatus('链接无效');ticket('无法观看','请让好友重新发送完整链接')}
 }
-async function copyLink(){
-  const input=$('watchUrl');
+async function copyField(input){
   try{
     await navigator.clipboard.writeText(input.value);
+    return true;
   }catch{
     input.focus();
     input.select();
     input.setSelectionRange(0,input.value.length);
-    if(!document.execCommand('copy')){
-      $('shareStatus').textContent='请长按选中的链接并复制。';
-      return;
-    }
+    try{return document.execCommand('copy')}catch{return false}
   }
+}
+async function copyLink(){
+  const input=$('watchUrl'),ok=await copyField(input);
+  if(input!==$('watchUrl'))return;
+  if(!ok){$('shareStatus').textContent='请长按选中的链接并复制。';return}
   if($('copyLink'))$('copyLink').textContent='已复制';
 }
 function ticket(phase,text,done=false,attribute=''){
@@ -1880,6 +1917,146 @@ function deckSummary(deck){
 }
 function deckLabel(deck){
   return '起手 '+totalWeight(deck.start)+' 张 · 上限 '+handLimit(deck)+' 张\n每轮抽 '+roundDraw(deck)+' 张 · 最多用 '+roundUse(deck)+' 张';
+}
+// 固定 V1 的道具顺序。调整卡片在编辑器中的排序时，旧码仍按原道具解析。
+const codeCardsV1='add5 add10 sub3 sub7 prank1 prank2 cut double half super punishDay giftDay lucky scapegoat matrix empathy again copy'.split(' ');
+const codeLabels={W:'转盘码',D:'牌组码'};
+function codeCheck(bytes){
+  // Adler-32 只用于发现复制错误，导入时仍需完整验证内容。
+  let a=1,b=0;
+  for(const n of bytes){a=(a+n)%65521;b=(b+a)%65521}
+  return (b*65536+a).toString(16).padStart(8,'0');
+}
+function makeCollectionCode(kind,item){
+  let fields;
+  if(kind==='W'){
+    const w=arenaWheel(item);
+    fields=[w.name,w.items,w.weights,w.attributes];
+  }else{
+    const ordered=values=>codeCardsV1.map(type=>values[deckTypes.indexOf(type)]);
+    fields=[item.name,handLimit(item),roundDraw(item),roundUse(item),ordered(item.start),ordered(item.weights)];
+  }
+  const bytes=new TextEncoder().encode(JSON.stringify(fields));
+  return 'ZZL-'+kind+'1-'+encode(bytes)+'.'+codeCheck(bytes);
+}
+function parseCollectionCode(kind,raw){
+  const invalid='分享码不完整或内容有误，请重新复制整段码。';
+  const match=raw.length<=8192 && /^ZZL-([WD])(\d+)-([\w-]+)\.([a-f0-9]{8})$/.exec(raw.replace(/\s/g,''));
+  if(!match)throw Error(invalid);
+  const [,type,version,body,check]=match;
+  if(type!==kind)throw Error('这是'+codeLabels[type]+'，请到「'+(type==='W'?'我的转盘':'我的道具')+'」导入。');
+  if(version!=='1')throw Error('暂不支持这个版本的分享码，请更新转转乐后再试。');
+  try{
+    const bytes=decode(body);
+    if(codeCheck(bytes)!==check || encode(bytes)!==body)throw Error();
+    const fields=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+    if(!Array.isArray(fields))throw Error();
+    const cleanName=s=>typeof s==='string' && s.trim()===s && !/[\x00-\x1f\x7f]/.test(s);
+    if(!cleanName(fields[0]))throw Error();
+    if(kind==='W' && fields.length===4){
+      const [name,items,weights,attributes]=fields;
+      const wheel=cleanArenaWheel({name,items,weights,attributes});
+      if(wheel && items.every(cleanName))return wheel;
+    }else if(kind==='D' && fields.length===6 && fields.slice(1,4).every(Number.isInteger)){
+      const [name,handLimit,roundDraw,roundUse,start,weights]=fields;
+      const restore=values=>{
+        if(!Array.isArray(values) || values.length!==codeCardsV1.length)throw Error();
+        return deckTypes.map(type=>values[codeCardsV1.indexOf(type)]);
+      };
+      const deck={name,handLimit,roundDraw,roundUse,start:restore(start),weights:restore(weights)};
+      if(validDeck(deck))return deck;
+    }
+  }catch{throw Error(invalid)}
+  throw Error(invalid);
+}
+function importedName(name,items){
+  const used=new Set(items.map(item=>item.name));
+  let candidate=name;
+  for(let i=2;used.has(candidate);i++){
+    const suffix='（'+i+'）',chars=Array.from(name);
+    while(chars.join('').length+suffix.length>16)chars.pop();
+    candidate=chars.join('').trimEnd()+suffix;
+  }
+  return candidate;
+}
+function codePreview(kind,item){
+  const wheel=kind==='W',total=totalWeight(item.weights);
+  const rows=(wheel?item.items:deckTypes).map((key,i)=>{
+    const label=wheel?escapeText(key)+attrBadge(item.attributes[i]):propTypes[key].title;
+    const info=wheel?probability(item.weights[i],total):'起手 '+item.start[i]+' 张';
+    return '<div><span>'+label+'</span><small>权重 '+item.weights[i]+' · '+escapeText(info)+'</small></div>';
+  });
+  return '<strong>'+escapeText(item.name)+'</strong><p>'+(wheel?item.items.length+' 个选项':deckLabel(item))+
+    '</p><details><summary>查看'+(wheel?'转盘选项':'道具配置')+'</summary><div class="codeList">'+rows.join('')+'</div></details>';
+}
+function collectionCode(kind){
+  const wheel=kind==='W',items=wheel?data.wheels:decks,title=codeLabels[kind],section=wheel?'我的转盘':'我的道具';
+  show(heading(title)+
+    '<div class="codeModes"><button id="codeMake">生成'+title+'</button><button id="codeRead">导入'+title+'</button></div>'+
+    '<div id="codeSource"><label for="codeChoice">选择'+(wheel?'转盘':'卡组')+'</label><select id="codeChoice"></select></div>'+
+    '<label for="codeText" id="codeLabel"></label><textarea id="codeText" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>'+
+    '<div id="codePreview" hidden></div><p id="codeHelp" role="status"></p><button class="primary" id="codeSubmit"></button>');
+  const choice=$('codeChoice'),field=$('codeText'),help=$('codeHelp'),preview=$('codePreview'),submit=$('codeSubmit');
+  items.forEach((item,i)=>choice.add(new Option(item.name,i)));
+  let importing=false,pasted='',pending=null;
+  function refresh(){
+    pending=null;
+    preview.hidden=true;
+    help.classList.remove('invalid');
+    submit.disabled=importing;
+    submit.textContent=importing?'导入到'+section:'复制'+title;
+    if(!importing){
+      field.value=makeCollectionCode(kind,items[choice.selectedIndex]);
+      help.textContent='把整段码发给好友。好友可在「'+section+'」点「'+title+'」，再选「导入'+title+'」。';
+      return;
+    }
+    pasted=field.value;
+    help.textContent='导入会创建一份独立副本，已有内容不会被覆盖。';
+    if(!pasted.trim())return;
+    try{pending=parseCollectionCode(kind,pasted)}
+    catch(error){help.classList.add('invalid');help.textContent=error.message;return}
+    const name=importedName(pending.name,items);
+    if(name!==pending.name)help.textContent='已有同名内容，将另存为「'+name+'」。';
+    preview.innerHTML=codePreview(kind,pending);
+    preview.hidden=false;
+    pending.name=name;
+    submit.disabled=false;
+  }
+  function mode(read){
+    importing=read;
+    $('codeMake').setAttribute('aria-pressed',String(!read));
+    $('codeRead').setAttribute('aria-pressed',String(read));
+    $('codeSource').hidden=read;
+    $('codeLabel').textContent=read?'粘贴'+title:title;
+    field.placeholder=read?'在这里粘贴好友发来的完整'+title:'';
+    field.readOnly=!read;
+    field.value=read?pasted:'';
+    refresh();
+  }
+  $('codeMake').onclick=()=>mode(false);
+  $('codeRead').onclick=()=>mode(true);
+  choice.onchange=field.oninput=refresh;
+  submit.onclick=async()=>{
+    if(!importing){
+      const value=field.value,ok=await copyField(field);
+      if(importing || field.value!==value)return;
+      if(ok)submit.textContent='已复制'+title;
+      else help.textContent='请长按选中的分享码，选择复制。';
+      return;
+    }
+    if(!pending)return;
+    const item=pending;
+    pending=null;
+    if(wheel)data.wheels.splice(1,0,{...item,id:'custom'+Date.now()});
+    else decks.push(item);
+    modal.close();
+    cards();
+    if(save())notifyUser('已导入「'+item.name+'」');
+    const card=wheel?$('cards').firstElementChild:$('deckCards').lastElementChild;
+    card.focus({preventScroll:true});
+    card.scrollIntoView({block:'nearest'});
+  };
+  mode(false);
 }
 function deckArt(){
   return '<span class="deckArt" aria-hidden="true"><b>+5</b><b>×2</b><b>÷2</b></span>';
@@ -3188,6 +3365,8 @@ const actions={
   multiplayer:()=>arenaPick(null),
   propsMode:()=>startArena(null,data.wheels[0],true),
   newDeck:()=>deckEditor(),
+  wheelCode:()=>collectionCode('W'),
+  deckCode:()=>collectionCode('D'),
   chooseWheel,
   joinRoom,
   nickname:editNickname,leaveRoom,
